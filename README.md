@@ -1,0 +1,40 @@
+# Dueboard
+
+Dueboard is a student-built planner for SIT Pune Moodle. It brings assignments, submission status, deadlines and course materials into a single dashboard with semester filters, a calendar, personal tasks and dark mode.
+
+## Try the Chrome or Edge extension
+
+1. Download this repository as a ZIP and extract it, or clone it.
+2. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode** and click **Load unpacked**.
+3. Choose the [extension](extension/) folder containing `manifest.json`. The dashboard bundle is included.
+4. Click the Dueboard toolbar icon. Select **Connect Moodle** and then **Sync with browser extension**.
+5. If prompted, sign in directly on SIT Pune Moodle. In **My courses**, set both the course grouping and the page size to **All**. Return to Dueboard and retry.
+
+The dashboard opens in a browser tab. **Refresh now** in Course materials checks the selected semester or course. A full refresh checks assignments and submissions across visible courses and can take longer.
+
+## Current limitations
+
+Version 0.2.2 is a prototype. A live full sync has timed out on SIT Moodle. Check the last successful sync time and confirm urgent deadlines in Moodle. Dueboard treats unverified submissions as unknown. The extension expects English Moodle labels and interprets deadlines in India time.
+
+The extension opens course resources through Moodle. The hosted web app also supports quizzes, announcements, attendance and document previews through its account connection.
+
+## Data and access
+
+The extension uses an existing Moodle session and keeps imported coursework in the browser profile. It can also respond to sync clicks on the configured Dueboard site. Moodle may record activity views. Imported coursework expires eight hours after a full sync and is cleared while the app is open or on its next launch. Use **Disconnect** on shared computers. Personal tasks stay in the profile until deleted.
+
+The hosted account flow sends login details through the app server to Moodle and stores an encrypted Moodle token in D1. A private calendar link is also a credential. Keep calendar exports, session data and screenshots of real student records out of commits and issues.
+
+## Development
+
+Use Node.js 22.13 or newer and npm. From the repository root, run
+
+```sh
+npm ci
+npm run build:extension
+```
+
+Reload the extension in the browser after rebuilding. The React UI lives in [app](app/), Moodle page parsing and messaging in [extension](extension/), and the hosted API in [app/api](app/api/).
+
+The hosted build uses Vinext, Cloudflare Workers and D1. It requires a trusted authentication gateway that supplies verified user headers and a database with the [migrations](drizzle/) applied. The repository omits the live deployment identity. Run `npm run build` to build the web app.
+
+Use `npm audit` to check dependencies and `node --experimental-strip-types scripts/session-test.mjs` to run the session checks.
