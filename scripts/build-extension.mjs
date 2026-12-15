@@ -20,3 +20,8 @@ await build({
 })
 await copyFile("app/globals.css","extension/dashboard.css")
 await copyFile("public/favicon.svg","extension/favicon.svg")
+
+await build({
+  entryPoints:["scripts/inert-moodle.mjs"],bundle:true,format:"iife",
+  globalName:"MoodleHTML",target:"chrome116",minify:true,outfile:"extension/inert.js"
+})
