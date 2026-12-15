@@ -19,10 +19,7 @@ async function readMoodlePage(url, deadline, attempts = 2) {
         continue;
       }
       const markup = await boundedText(response,"html");
-      // Keep Moodle data attributes, discard active content and never attach this document.
-      const doc = typeof Document.parseHTML==="function"
-        ? Document.parseHTML(markup,{sanitizer:{removeElements:["script","style","iframe","img","object","embed","link","audio","video","source"]}})
-        : new DOMParser().parseFromString(markup,"text/html");
+      const doc = new DOMParser().parseFromString(MoodleHTML.clean(markup),"text/html");
       if (doc.querySelector("#page-login-index, #login")) throw new AccountChanged(signIn);
       return doc;
     } catch (error) {

@@ -169,3 +169,15 @@ test("idle reminder clears on activity",async()=>{
   guard(idleLimit-50000,true);
   assert.deepEqual(warnings,[true,false]);
 });
+
+test("Moodle parser removes inline handlers and styles before browser parsing",()=>{
+  const {clean}=runInNewContext(script("inert")+";MoodleHTML",{URL});
+  const html=clean(`<html lang=en><body id="page-course-view-topics" onload="bad()">
+    <script>bad()</script><style>bad()</style><img src=x onerror="bad()">
+    <a href="java&#115;cript:bad()" onclick=bad()>ignore</a>
+    <div style="color:red" data-region="activity-dates"><time data-timestamp="1780000000">Due</time></div>
+    <a href="/mod/assign/view.php?id=8" class="instancename">Lab &amp; report</a>
+    <input name="sesskey" value="sample"><input name="other" value="private"></body>`);
+  assert.doesNotMatch(html,/bad|style|onload|onclick|onerror|script|private|<img/i);
+  for(const field of ["page-course-view-topics","activity-dates","1780000000","sample","Lab &amp; report","/mod/assign/view.php?id=8"])assert.ok(html.includes(field));
+});

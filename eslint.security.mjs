@@ -1,7 +1,7 @@
 import parser from "@typescript-eslint/parser"
 export default [{
   files:["app/**/*.{ts,tsx}","extension/*.js","worker/**/*.ts","public/*.js"],
-  ignores:["extension/dashboard.js","public/*.min.js"],
+  ignores:["extension/inert.js","extension/dashboard.js","public/*.min.js"],
   languageOptions:{parser,parserOptions:{ecmaFeatures:{jsx:true}}},
   rules:{
     "no-eval":"error","no-implied-eval":"error","no-new-func":"error",
