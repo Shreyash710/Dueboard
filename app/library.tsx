@@ -3,7 +3,7 @@ import {Materials} from "./materials"
 import {courseName} from "./semester"
 import type {Catalog} from "./activity"
 
-export function Library({catalog,visible,attendance,course,choose}:{catalog?:Catalog,visible:string[],attendance:boolean,course:string,choose:(name:string)=>void}){
+export function Library({temporary,catalog,visible,attendance,course,choose}:{temporary?:Map<string,string>,catalog?:Catalog,visible:string[],attendance:boolean,course:string,choose:(name:string)=>void}){
  const [query,search]=useState("")
  const [source,filter]=useState("")
  const courses=(catalog?.courses||[]).filter(c=>visible.includes(c.name))
@@ -22,6 +22,6 @@ export function Library({catalog,visible,attendance,course,choose}:{catalog?:Cat
  <tbody>{c.grades.map((g,i)=><tr key={i}><td>{g.name}</td><td>{g.score}</td><td>{g.range}</td><td>{g.percent}</td></tr>)}</tbody></table>:
  <p>{c.grades?"No attendance records yet.":"Attendance details unavailable from Moodle."}</p>}
  <a href={"https://lms.sitpune.edu.in/grade/report/user/index.php?id="+c.id} target="_blank" rel="noreferrer">View in Moodle</a></section>):
- <Materials courses={selected} user={catalog?.user||0} query={query} source={source}/>}
+ <Materials temporary={temporary} courses={selected} user={catalog?.user||0} query={query} source={source}/>}
  </>
 }

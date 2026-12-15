@@ -1,6 +1,7 @@
 import type {Task} from "./calendar"
 import type {Catalog,Entry} from "./activity"
 
+export class ExtensionSessionEnded extends Error {}
 export const extensionFeed = "moodle-extension"
 export const localDashboard = typeof location!=="undefined" && location.protocol==="chrome-extension:"
 
@@ -26,15 +27,17 @@ function validate(result: Snapshot, previous:Task[], owner?:number): Snapshot {
       result.catalog.courses.length > 300 || result.events.length > 10000) throw Error("Invalid coursework from extension.")
   const retained = new Map<number,string>()
   const courses = result.catalog.courses.map(course => {
-    if (!Number.isSafeInteger(course?.id) || typeof course.name !== "string") throw Error("Invalid Moodle course.")
+    if (!Number.isSafeInteger(course?.id) || course.id<1 || typeof course.name !== "string") throw Error("Invalid Moodle course.")
     if ("incomplete" in course && course.incomplete===true) retained.set(course.id,course.name)
     const entries="materials" in course ? materialEntries(course.materials) : undefined
     return {id: course.id, name: course.name.slice(0, 500),entries}
   })
+  const courseIds=new Set(courses.map(course=>course.id))
+  if(courseIds.size!==courses.length)throw Error("Duplicate Moodle course.")
   const events:Task[] = result.events.map(task => {
     if (typeof task?.title !== "string" || typeof task.course !== "string" ||
         typeof task.id !== "string" || !/^(assignment|quiz):[1-9]\d*$/.test(task.id) ||
-        !Number.isSafeInteger(task.due) || task.due < 0) throw Error("Invalid Moodle assignment.")
+        (task.courseId!==undefined && !courseIds.has(task.courseId)) || !Number.isSafeInteger(task.due) || task.due < 0 || task.due>8640000000000000) throw Error("Invalid Moodle assignment.")
     const [kind,id]=task.id.split(":")
     return {
       id: kind+":extension-" + id, courseId:Number.isSafeInteger(task.courseId)?task.courseId:undefined, course: task.course.slice(0,500), title: task.title.slice(0,500), due: task.due,
@@ -66,8 +69,9 @@ export async function extensionMaterials(user:number,course:number) {
 function requestExtension<T>(selection?:{user:number,course:number}): Promise<T> {
   const timezone=localStorage.getItem("dueboard-timezone")||"Asia/Kolkata"
   if(localDashboard){
-    const {chrome}=window as unknown as {chrome:{runtime:{sendMessage:(message:object)=>Promise<T & {error?:string}>}}}
+    const {chrome}=window as unknown as {chrome:{runtime:{sendMessage:(message:object)=>Promise<T & {error?:string,sessionEnded?:boolean}>}}}
     return chrome.runtime.sendMessage({type:selection?"dueboard-materials":"dueboard-sync",timezone,...selection}).then(result=>{
+      if(result?.sessionEnded)throw new ExtensionSessionEnded(result.error)
       if(result?.error)throw Error(result.error)
       return result
     })
@@ -92,6 +96,7 @@ function requestExtension<T>(selection?:{user:number,course:number}): Promise<T>
         cleanup()
         const result=event.data.result
         try {
+          if(result?.sessionEnded)throw new ExtensionSessionEnded(result.error)
           if (typeof result?.error === "string") throw Error(result.error.slice(0,300))
           resolve(result)
         } catch (error) {

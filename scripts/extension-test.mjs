@@ -19,22 +19,22 @@ test("read all pages without looking at a filtered course list", async () => {
     assert.equal(args.classification,"allincludinghidden");
     assert.equal(args.search,undefined);
     offsets.push(args.offset);
-    return {ok:true,json:async()=>[{data:{courses:studentsCourses.slice(args.offset,args.offset+args.limit)}}]};
+    return Response.json([{data:{courses:studentsCourses.slice(args.offset,args.offset+args.limit)}}]);
   };
   const doc={querySelector:()=>({value:"test"})};
-  const result=await runInNewContext(script("enrolments")+"\ngetEnrolments(doc)",{fetch,doc,URL,AbortSignal});
+  const result=await runInNewContext(script("enrolments")+"\ngetEnrolments(doc)",{fetch,doc,URL,AbortSignal,TextDecoder});
   assert.deepEqual(offsets,[0,50]);
   assert.equal(result.length,53);
   assert.equal(result[52].title,"Course 52");
 });
 
 test("full and materials refresh share one offscreen document without tabs, even on login redirects",async()=>{
-  let listener,parser,created=0,requests=0;
+  let listener,parser,created=0,requests=0,closed=0,idle;
   const runtime={id:"test",getURL:path=>"chrome-extension://test/"+path,getContexts:async()=>[],
     onMessage:{addListener:fn=>{listener=fn}},
     sendMessage:message=>new Promise(resolve=>parser(message,{id:"test"},resolve))};
-  const chrome={runtime,action:{onClicked:{addListener(){}}},offscreen:{createDocument:async()=>{created++}}};
-  runInNewContext(script("bridge"),{chrome});
+  const chrome={runtime,windows:{onRemoved:{addListener(){}}},action:{onClicked:{addListener(){}}},offscreen:{createDocument:async()=>{created++},closeDocument:async()=>{closed++}}};
+  runInNewContext(script("bridge"),{chrome,clearTimeout,setTimeout:fn=>{idle=fn}});
   const fetch=async(url,options)=>{
     requests++;
     assert.equal(url.href,location.origin+"/my/courses.php");
@@ -48,8 +48,12 @@ test("full and materials refresh share one offscreen document without tabs, even
   const refresh=type=>new Promise(resolve=>listener({type,user:2,course:3},sender,resolve));
   const results=await Promise.all([refresh("dueboard-sync"),refresh("dueboard-materials")]);
   for(const result of results)assert.match(result.error,/Sign in on SIT Moodle/);
+  assert.ok(results.every(result=>result.sessionEnded));
   assert.equal(created,1);
   assert.equal(requests,1);
+  assert.equal(closed,0);
+  idle();
+  assert.equal(closed,1);
 });
 
 test("partial sync only retains the same user's failed courses", async () => {
@@ -75,4 +79,70 @@ test("deadline conversion respects Moodle timezone and rejects invalid dates",()
   assert.equal(parse("15 December 2026, 11:59 PM"), Date.UTC(2026,11,15,18,29));
   assert.equal(parse("15 December 2026, 23:59","UTC"), Date.UTC(2026,11,15,23,59));
   assert.equal(parse("31 February 2026, 23:59"),0);
+});
+
+test("persistent storage keeps personal tasks only",async()=>{
+  const {personalOnly}=await import("../app/private-import.ts");
+  const clean=personalOnly({feed:"moodle-extension",events:[1],activity:{user:2},semesters:{private:1},personal:[3],done:["local1","assignment:extension-1"]});
+  assert.deepEqual(clean,{feed:"",events:[],synced:0,personal:[3],done:["local1"]});
+});
+
+test("account changes end a session but temporary errors do not",()=>{
+  const env={chrome:{runtime:{onMessage:{addListener(){}}}}};
+  const [changed,offline]=runInNewContext(script("enrolments")+"\n"+script("moodle")+"\n[syncFailure(new AccountChanged()),syncFailure(Error('offline'))]",env);
+  assert.equal(changed.sessionEnded,true);
+  assert.equal(offline.sessionEnded,undefined);
+});
+
+test("hosted page cannot approve its own sync or impersonate the extension",async()=>{
+  let listener,reads=0,prompts=0;
+  const runtime={id:"test",getURL:path=>"chrome-extension://test/"+path,
+    onMessage:{addListener(fn){listener=fn}},getContexts:async()=>[{}],sendMessage:async()=>{reads++;return {ok:true}}};
+  const offscreen={closeDocument:async()=>{}};
+  const windows={onRemoved:{addListener(){}},create:async()=>{prompts++;return {id:99}}};
+  runInNewContext(script("bridge"),{chrome:{runtime,windows,offscreen,action:{onClicked:{addListener(){}}}},URL,setTimeout,clearTimeout});
+  const origin="https://dueboard-campus-7b42.gildedseal1024.chatgpt.site";
+  const sender={id:"test",tab:{id:1,windowId:1},origin,url:origin+"/",frameId:0,documentId:"doc"};
+  const request={type:"dueboard-sync",batch:crypto.randomUUID()};
+  assert.equal(listener(request,{...sender,origin:"https://example.com"},()=>{}),undefined);
+  const result=new Promise(resolve=>listener(request,sender,resolve));
+  await Promise.resolve();
+  const decide=who=>listener({type:"share-decision",allow:true},who,()=>{});
+  decide(sender);
+  await Promise.resolve();
+  assert.equal(prompts,1);
+  assert.equal(reads,0);
+  decide({...sender,tab:{windowId:99},url:runtime.getURL("approve.html#full")});
+  assert.equal((await result).ok,true);
+  assert.equal(reads,1);
+});
+
+test("concurrent refreshes and repeated course requests are bounded",()=>{
+  const chrome={action:{onClicked:{addListener(){}}},windows:{onRemoved:{addListener(){}}},runtime:{getURL:p=>p,onMessage:{addListener(){}}}};
+  const reserve=runInNewContext(script("bridge")+"\nreserve",{chrome});
+  const full={type:"collect-coursework"};
+  assert.equal(reserve(full,0),"full");
+  assert.equal(reserve(full,1000),undefined);
+  assert.equal(reserve(full,16000),undefined);
+  assert.equal(reserve({course:2},0),"course:2");
+  assert.equal(reserve({course:2},1),undefined);
+});
+
+test("idle lock cannot be skipped by the first click after sleep",async()=>{
+  const {idleGuard,idleLimit}=await import("../app/private-import.ts");
+  let expired=0;
+  const guard=idleGuard(0,()=>expired++);
+  guard(5000,true);
+  guard(idleLimit);
+  assert.equal(expired,0);
+  guard(idleLimit+5000,true);
+  guard(idleLimit+6000);
+  assert.equal(expired,1);
+});
+
+test("Moodle response validation handles missing content length, invalid MIME and oversize bodies",async()=>{
+  const read=runInNewContext(script("enrolments")+"\nboundedText",{TextDecoder});
+  await assert.rejects(read(new Response("<html>"),"json"),/Unexpected/);
+  await assert.rejects(read(new Response(new Uint8Array(4194305),{headers:{"content-type":"application/json"}}),"json"),/too large/);
+  assert.equal(await read(Response.json([1]),"json"),"[1]");
 });

@@ -1,6 +1,34 @@
 const moodleOrigin = "https://lms.sitpune.edu.in";
+class AccountChanged extends Error {
+  constructor(message="Moodle account changed. Reconnect Moodle.") { super(message); }
+}
 const signIn = "Sign in on SIT Moodle, then return to Dueboard and retry.";
 let moodleLanguage = "en";
+
+// Count decoded stream bytes as Content-Length may describe compressed data.
+async function boundedText(response,format) {
+  const type=(response.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+  const limit=(format==="html"?8:4)*1024*1024;
+  const allowed=format==="html"?["text/html","application/xhtml+xml"]:["application/json","text/json","text/javascript"];
+  if(!allowed.includes(type) || !response.body || Number(response.headers.get("content-length"))>limit){
+    await response.body?.cancel();
+    throw Error("Unexpected or oversized Moodle response.");
+  }
+  const reader=response.body.getReader(),decoder=new TextDecoder();
+  let length=0,text="";
+  try{
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)return text+decoder.decode();
+      length+=value.byteLength;
+      if(length>limit){
+        await reader.cancel();
+        throw Error("Moodle response too large.");
+      }
+      text+=decoder.decode(value,{stream:true});
+    }
+  }finally{reader.releaseLock();}
+}
 
 // Keep Moodle's anti-CSRF field local to this request sequence.
 async function getEnrolments(doc) {
@@ -22,10 +50,13 @@ async function getEnrolments(doc) {
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify([{index:0,methodname,args}])
     });
-    if (response.type==="opaqueredirect" || response.status===401) throw Error(signIn);
+    if (response.status===401) throw new AccountChanged(signIn);
+    if (response.type==="opaqueredirect") throw Error(signIn);
     if (!response.ok) throw Error("Couldn’t load Moodle courses. Retry refresh.");
-    const [reply] = await response.json();
-    if (["invalidsesskey","requireloginerror","servicerequireslogin"].includes(reply?.exception?.errorcode)) throw Error(signIn);
+    const replies=JSON.parse(await boundedText(response,"json"));
+    if(!Array.isArray(replies)||replies.length!==1)throw Error("Unexpected Moodle response.");
+    const [reply]=replies;
+    if (["invalidsesskey","requireloginerror","servicerequireslogin"].includes(reply?.exception?.errorcode)) throw new AccountChanged(signIn);
     const result = reply?.data;
     if (!Array.isArray(result?.courses)) {
       const code = reply?.exception?.errorcode;
@@ -33,6 +64,7 @@ async function getEnrolments(doc) {
     }
     for (const {id,fullname} of result.courses) {
       if (!Number.isSafeInteger(id) || id<1 || typeof fullname!=="string" || !fullname.trim()) throw Error("Invalid Moodle course.");
+      if(courses.size>=300) throw Error("Too many Moodle courses.");
       courses.set(id,{id,title:fullname.trim().slice(0,500),url:moodleOrigin+"/course/view.php?id="+id});
     }
     const next = Number(result.nextoffset ?? offset + result.courses.length);

@@ -9,7 +9,7 @@ function activityLinks(root, path) {
     const title = link.querySelector(".instancename")?.childNodes[0]?.textContent?.trim() ||
       link.querySelector(".multiline, .coursename")?.textContent?.trim() || link.textContent.trim();
     if (title && (!links.has(id) || link.querySelector(".instancename"))) {
-      links.set(id, {id, title, url: moodleOrigin + path + "?id=" + id});
+      links.set(id, {id, title:title.slice(0,500), url: moodleOrigin + path + "?id=" + id});
     }
   }
   return [...links.values()];

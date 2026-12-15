@@ -1,4 +1,5 @@
 "use client"
+import {personalOnly,idleGuard} from "./private-import"
 import {useState,useEffect,useRef} from "react"
 import {DocumentLink} from "./document-link"
 import {Library} from "./library"
@@ -8,7 +9,7 @@ import {compareCourses,type Activity,type Catalog} from "./activity"
 import type {Credentials} from "./moodle"
 import {courseName, detectSemester, terms, unassigned} from "./semester"
 import {parseCalendar,type Task,type Resource} from "./calendar"
-import {extensionFeed,syncExtension,extensionMaterials,localDashboard} from "./extension-sync"
+import {ExtensionSessionEnded,extensionFeed,syncExtension,extensionMaterials,localDashboard} from "./extension-sync"
 const sessionKey = "dueboard-moodle-session"
 const extensionLifetime=8*60*60*1000
 
@@ -83,6 +84,7 @@ export default function Page(){
 }
 
 function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
+ const unitCache=useRef(new Map<string,string>())
  const storageKey="dueboard-user-"+owner
  const [data,set]=useState<Data>(empty),[now,time]=useState(0),[month,M]=useState(0),[selected,S]=useState(0),[course,C]=useState(""),[tab,T]=useState(false),[modal,P]=useState(""),[error,E]=useState(""),[busy,B]=useState(false),[focusedTask,I]=useState<Task>()
  const [dark,setDark] = useState(false)
@@ -110,7 +112,10 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
  function erase(d:Data){
    generation.current++
    forgetSession()
-   const clean={...empty,personal:d.personal,done:d.done.filter(id=>id.startsWith("local"))}
+   unitCache.current.clear()
+   chooseLibraryCourse("")
+   setMaterialProgress("")
+   const clean=personalOnly(d)
    localStorage.setItem(storageKey,JSON.stringify(clean))
    localStorage.setItem("dueboard-logout",crypto.randomUUID())
    set(clean);setAlerts("");B(false);I(undefined);reset();close()
@@ -145,7 +150,7 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
   if(manual){reset();setSemester(current);close()}
   if("warning" in result && result.warning)E(result.warning)
  }catch(reason){
- if(id===generation.current && reason instanceof Error && reason.message.startsWith("Session expired")){erase(data);E(reason.message)}
+ if(id===generation.current && reason instanceof Error && (reason.message.startsWith("Session expired") || (reason instanceof ExtensionSessionEnded && data.feed===extensionFeed))){erase(data);E(reason.message)}
  else if(id===generation.current)E(reason instanceof Error?reason.message:"Couldn’t sync coursework.")}
  finally{if(id===generation.current)B(false)}
  }
@@ -165,9 +170,12 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
    void clearCookie().catch(()=>{})
  }
  const stored=localStorage.getItem(storageKey)
- const initial:Data=stored?JSON.parse(stored):localDashboard?empty:{...empty,events:samples(t),done:["demo6","demo7"]}
+ let initial:Data=stored?JSON.parse(stored):localDashboard?empty:{...empty,events:samples(t),done:["demo6","demo7"]}
  if(initial.feed===extensionFeed){
-   initial.expires=Math.min(initial.expires??Infinity,initial.synced+extensionLifetime)
+   forgetSession()
+   initial=personalOnly(initial)
+   localStorage.setItem(storageKey,JSON.stringify(initial))
+   E("Coursework is now kept only in this tab. Connect Moodle to refresh.")
  }
  const expiredImport=initial.feed===extensionFeed && (!Number.isFinite(initial.expires)||initial.expires!<=t)
  const legacy=initial.feed==="moodle-direct" || (initial.feed==="moodle-account" && (!authenticated||!initial.expires||initial.expires<=t))
@@ -211,7 +219,30 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
      document.removeEventListener("visibilitychange",checkExpiry)
    }
  },[data])
- useEffect(()=>{if(now)localStorage.setItem(storageKey,JSON.stringify(data))},[data,!!now])
+ const latest=useRef(data)
+ latest.current=data
+ useEffect(()=>{
+   if(data.feed!==extensionFeed)return
+   const guard=idleGuard(Date.now(),()=>{
+     erase(latest.current)
+     setMaterialProgress("")
+     E("Coursework cleared after 15 minutes of inactivity. Connect Moodle to refresh.")
+   })
+   const check=()=>guard(Date.now())
+   const active=(event:Event)=>guard(Date.now(),event.isTrusted && !document.hidden)
+   const events=["pointerdown","keydown","wheel","touchstart"]
+   for(const name of events)window.addEventListener(name,active,true)
+   document.addEventListener("visibilitychange",check)
+   window.addEventListener("pageshow",check)
+   const timer=setInterval(check,5000)
+   return ()=>{
+     clearInterval(timer)
+     for(const name of events)window.removeEventListener(name,active,true)
+     document.removeEventListener("visibilitychange",check)
+     window.removeEventListener("pageshow",check)
+   }
+ },[data.feed])
+ useEffect(()=>{if(now)localStorage.setItem(storageKey,JSON.stringify(data.feed===extensionFeed?personalOnly(data):data))},[data,!!now])
  useEffect(()=>{if(!data.feed || data.feed===extensionFeed)return
  const run=()=>{if(!syncing.current)void sync(data.feed)}
  if(Date.now()-data.synced>5000)run();const timer=setInterval(run,900000)
@@ -339,6 +370,7 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
              const entries=await extensionMaterials(user,target.id)
              merge([{...target,entries}])
            }catch(error){
+             if(error instanceof ExtensionSessionEnded && revision===generation.current){erase(data);setMaterialProgress("");E(error.message);return}
              failed++
              issue=error instanceof Error?error.message:"Retry Moodle sync."
              if(issue.includes("Sign in on SIT Moodle") || issue.includes("Reload extension") || issue.includes("one Moodle") || issue.includes("Reconnect"))next=selected.length
@@ -415,7 +447,7 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
    {error&&<SyncError error={error}/>}
    {materialProgress&&<p role="status">{materialProgress}</p>}
    {!materialProgress&&data.activityWarning&&data.feed!==extensionFeed&&<p>Some courses could not be refreshed.</p>}
-   <Library key={library+activeSemester} catalog={data.activity?.catalog} visible={visibleCourses} attendance={library==="Attendance"} course={libraryCourse} choose={name=>{chooseLibraryCourse(name);setMaterialProgress("")}}/>
+   <Library temporary={data.feed===extensionFeed?unitCache.current:undefined} key={library+activeSemester+(data.feed===extensionFeed)+data.activity?.catalog.user} catalog={data.activity?.catalog} visible={visibleCourses} attendance={library==="Attendance"} course={libraryCourse} choose={name=>{chooseLibraryCourse(name);setMaterialProgress("")}}/>
  </section>:inbox?<section className="mail">
    <div className="month">Announcements<button aria-pressed={unreadOnly} onClick={()=>setUnreadOnly(!unreadOnly)}>{unreadOnly?"Show all":"Unread only"}</button></div>
    <label className="select"><GraduationCap size={17}/><select aria-label="Inbox semester" value={activeSemester} onChange={e=>chooseSemester(e.target.value)}><option value="">All semesters</option>{available.map(name=><option key={name}>{name}</option>)}</select><ChevronDown size={15}/></label>
@@ -498,8 +530,8 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
  </details></>}{!!data.synced&&<button className="danger" disabled={busy} onClick={disconnect}>Disconnect and clear Moodle data</button>}
  {error&&<SyncError error={error}/>}</>}
  {modal==="Privacy and data"&&<>
- {localDashboard?<p>Personal tasks stay in this profile. Imported Moodle data expires eight hours after a full sync. Dueboard clears expired imports while open or when next opened. Disconnect clears imported data. Delete my data also clears your personal tasks and preferences here.</p>:<><p>Dueboard sends your college credentials to SIT Pune over HTTPS. Its server stores the encrypted Moodle access token for an eight-hour session. A random secure cookie connects this browser to the session.</p>
- <p>Extension imports expire eight hours after a full sync. This browser stores your tasks, course data, attendance, file labels and any calendar URL you import. Alerts can display course titles on this device. Use a separate browser profile on shared computers.</p>
+ {localDashboard?<p>Personal tasks stay in this profile. Extension imports stay in memory until you reload or close this tab, disconnect, remain inactive for 15 minutes, or reach the eight-hour expiry. Disconnect clears imported data. Delete my data also clears your personal tasks and preferences here.</p>:<><p>Dueboard sends your college credentials to SIT Pune over HTTPS. Its server stores the encrypted Moodle access token for an eight-hour session. A random secure cookie connects this browser to the session.</p>
+ <p>Extension imports stay in memory for this tab only, for up to eight hours. This browser stores your tasks, course data, attendance, file labels and any calendar URL you import. Alerts can display course titles on this device. Use a separate browser profile on shared computers.</p>
  <p>Disconnect removes synced data here. Delete my data also removes personal tasks and settings on this device and revokes your Dueboard sessions on all devices. Other devices clear their cached records when they reconnect. Moodle keeps your original records.</p></>}
  <button className="danger" disabled={busy} onClick={async()=>{
    if(!confirm(localDashboard?"Delete Dueboard data from this browser profile?":"Delete your Dueboard tasks and settings here and end all your Dueboard sessions?"))return

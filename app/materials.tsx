@@ -6,11 +6,12 @@ import {courseName} from "./semester"
 import {detectUnit,readUnit} from "./units"
 
 type Result={unit:number,source:string,heading?:string}
-type Props={courses:Catalog["courses"],user:number,query:string,source:string}
+type Props={temporary?:Map<string,string>,courses:Catalog["courses"],user:number,query:string,source:string}
 
-export function Materials({courses,user,query,source}:Props){
+export function Materials({temporary,courses,user,query,source}:Props){
+ const cacheStore=temporary?{getItem:(key:string)=>temporary.get(key),setItem:(key:string,value:string)=>temporary.set(key,value),removeItem:(key:string)=>temporary.delete(key)}:localStorage
  const storage="dueboard-unit-map-"+user
- const [manual,setManual]=useState<Record<string,number>>(()=>JSON.parse(localStorage.getItem(storage)||"{}"))
+ const [manual,setManual]=useState<Record<string,number>>(()=>JSON.parse(cacheStore.getItem(storage)||"{}"))
  const [read,setRead]=useState<Record<string,Result>>({})
  const [retry,setRetry]=useState(0)
  const [progress,setProgress]=useState("")
@@ -37,7 +38,7 @@ export function Materials({courses,user,query,source}:Props){
      const candidates=files.filter(file=>!file.detected.unit && /\.(pdf|docx?)$/i.test(file.name) && file.url.includes("/pluginfile.php/"))
      const saved:Record<string,Result>={}
      const cacheKey="dueboard-reading-"+user
-     const cache:Record<string,Result>=JSON.parse(localStorage.getItem(cacheKey)||"{}")
+     const cache:Record<string,Result>=JSON.parse(cacheStore.getItem(cacheKey)||"{}")
      const pending=candidates.filter(file=>{
        if(!cache[file.key])return true
        saved[file.key]=cache[file.key]
@@ -55,7 +56,7 @@ export function Materials({courses,user,query,source}:Props){
          if(signal.aborted)return
          saved[file.key]=readUnit(content,file.sections)
          cache[file.key]=saved[file.key]
-         try{localStorage.setItem(cacheKey,JSON.stringify(cache))}catch{/* Keep results in memory. */}
+         try{cacheStore.setItem(cacheKey,JSON.stringify(cache))}catch{/* Keep results in memory. */}
        }catch{
          if(signal.aborted)return
          saved[file.key]={unit:0,source:"Couldn’t read file"}
@@ -71,7 +72,7 @@ export function Materials({courses,user,query,source}:Props){
    const next={...manual}
    if(value==="") delete next[id]
    else next[id]=Number(value)
-   localStorage.setItem(storage,JSON.stringify(next))
+   cacheStore.setItem(storage,JSON.stringify(next))
    setManual(next)
  }
  const resolved=files.map(file=>{
@@ -89,7 +90,7 @@ export function Materials({courses,user,query,source}:Props){
  <option value="">All units</option>{units.map(n=><option key={n} value={n}>{n?"Unit "+n:"Needs review"}</option>)}
  </select>
  <small role="status">{progress||matches.length+" materials"}</small>
- {!progress&&<button onClick={()=>{localStorage.removeItem("dueboard-reading-"+user);setRetry(retry+1)}}>Rescan documents</button>}
+ {!progress&&<button onClick={()=>{cacheStore.removeItem("dueboard-reading-"+user);setRetry(retry+1)}}>Rescan documents</button>}
  </div>
  {!matches.length&&<p className="empty">No matching materials.</p>}
  {courses.map(course=>{

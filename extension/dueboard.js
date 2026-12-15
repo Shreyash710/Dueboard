@@ -7,7 +7,7 @@ window.addEventListener("click", event => {
   const materials = button.dataset.dueboardSync === "materials";
   const courses = new Set((button.dataset.courses || "").split(",").slice(0,300).map(Number));
   grant = {
-    materials, courses, user:Number(button.dataset.student),
+    batch:crypto.randomUUID(),materials, courses, user:Number(button.dataset.student),
     until:performance.now() + (materials ? 90000 : 3000)
   };
 }, true);
@@ -25,13 +25,14 @@ window.addEventListener("message", async event => {
     send("dueboard:extension-result", {error: "Use the Dueboard sync button to start a fresh request."});
     return;
   }
+  const batch=grant.batch;
   if (!materials || !grant.courses.size) grant = undefined;
   send("dueboard:extension-ready");
   try {
     const message = materials
       ? {type: "dueboard-materials", course: request.course, user: request.user}
       : {type: "dueboard-sync", timezone:request.timezone};
-    const result = await chrome.runtime.sendMessage(message);
+    const result = await chrome.runtime.sendMessage({...message,batch});
     // Older hosted dashboards only accept assignment identifiers.
     if (!request.includeQuizzes && result?.events) {
       result.events = result.events.filter(event => event.id.startsWith("assignment:"));

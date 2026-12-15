@@ -1,9 +1,4 @@
 let activeScan;
-class AccountChanged extends Error {
-  constructor(message = "Moodle account changed. Reconnect Moodle.") {
-    super(message);
-  }
-}
 
 async function readMoodlePage(url, deadline, attempts = 2) {
   const target = new URL(url,moodleOrigin);
@@ -14,12 +9,20 @@ async function readMoodlePage(url, deadline, attempts = 2) {
     try {
       const response = await fetch(target, {credentials: "include", cache: "no-store", redirect: "manual",
         signal: AbortSignal.timeout(Math.min(remaining, attempt ? 24000 : 12000))});
-      if (response.type==="opaqueredirect" || response.status===401) throw new AccountChanged(signIn);
+      if (response.type==="opaqueredirect") {
+        if(target.pathname==="/my/courses.php") throw new AccountChanged(signIn);
+        break;
+      }
+      if (response.status===401) throw new AccountChanged(signIn);
       if (!response.ok) {
         if (response.status < 500) break;
         continue;
       }
-      const doc = new DOMParser().parseFromString(await response.text(), "text/html");
+      const markup = await boundedText(response,"html");
+      // Keep Moodle data attributes, discard active content and never attach this document.
+      const doc = typeof Document.parseHTML==="function"
+        ? Document.parseHTML(markup,{sanitizer:{removeElements:["script","style","iframe","img","object","embed","link","audio","video","source"]}})
+        : new DOMParser().parseFromString(markup,"text/html");
       if (doc.querySelector("#page-login-index, #login")) throw new AccountChanged(signIn);
       return doc;
     } catch (error) {
@@ -58,7 +61,8 @@ function materialLinks(detail) {
     for (const item of activityLinks(root, "/mod/" + kind + "/view.php")) {
       const section = root.querySelector("#module-" + item.id)?.closest("li.section, [data-for=section]");
       const heading = section?.querySelector(".sectionname, .section-title, h3")?.textContent.trim();
-      materials.push({id: item.id, title: item.title, kind, section: heading || ""});
+      if(materials.length>=3000)throw Error("Too many resources.");
+      materials.push({id: item.id, title: item.title.slice(0,500), kind, section: (heading || "").slice(0,500)});
     }
   }
   return materials;
@@ -76,7 +80,8 @@ async function coursePage(course, user, deadline = Date.now()+36000) {
 async function collectMaterials(request) {
   const {user, enrolled} = await courseList();
   const course = enrolled.find(item => item.id === request.course);
-  if (!course || request.user !== user) throw Error("Courses or account changed. Reconnect Moodle in Dueboard.");
+  if (request.user !== user) throw new AccountChanged();
+  if (!course) throw Error("Courses or account changed. Reconnect Moodle in Dueboard.");
   const detail = await coursePage(course, user);
   return {user, course: course.id, materials: materialLinks(detail)};
 }
@@ -158,13 +163,22 @@ async function collectCoursework(timezone) {
   const issues = [];
   if (failed) issues.push(`${failed} of ${courses.length} courses unavailable. Showing saved data where available.`);
   if (unknown) issues.push(`${unknown} submission statuses unverified.`);
+  if(events.length>10000)throw Error("Too many Moodle activities.");
   return {events, catalog: {user, courses}, warning: issues.join(" ")};
+}
+
+function syncFailure(error) {
+  if(error instanceof AccountChanged) {
+    discovery=undefined;
+    return {error:error.message,sessionEnded:true};
+  }
+  return {error:error.name==="TimeoutError"?"Moodle timed out. Retry refresh.":error.message};
 }
 
 chrome.runtime.onMessage.addListener((request, sender, reply) => {
   if (sender.id !== chrome.runtime.id || sender.tab || request?.target !== "dueboard-parser") return;
   if (request?.type === "collect-materials") {
-    collectMaterials(request).then(reply, error => reply({error: error.message}));
+    collectMaterials(request).then(reply, error => reply(syncFailure(error)));
     return true;
   }
   if (request?.type !== "collect-coursework") return;
@@ -172,6 +186,6 @@ chrome.runtime.onMessage.addListener((request, sender, reply) => {
   try { new Intl.DateTimeFormat("en", {timeZone:timezone}); }
   catch { reply({error:"Choose a valid Moodle time zone."}); return; }
   activeScan ??= collectCoursework(timezone).finally(() => { activeScan = undefined; });
-  activeScan.then(reply, error => reply({error: error.message}));
+  activeScan.then(reply, error => reply(syncFailure(error)));
   return true;
 });
