@@ -70,7 +70,7 @@ function requestExtension<T>(selection?:{user:number,course:number}): Promise<T>
   const timezone=localStorage.getItem("dueboard-timezone")||"Asia/Kolkata"
   if(localDashboard){
     const {chrome}=window as unknown as {chrome:{runtime:{sendMessage:(message:object)=>Promise<T & {error?:string,sessionEnded?:boolean}>}}}
-    return chrome.runtime.sendMessage({type:selection?"dueboard-materials":"dueboard-sync",timezone,...selection}).then(result=>{
+    return chrome.runtime.sendMessage({type:selection?"dueboard-materials":"dueboard-sync",timezone,...selection}).catch(()=>{throw Error("Background sync interrupted. Retry refresh.")}).then(result=>{
       if(result?.sessionEnded)throw new ExtensionSessionEnded(result.error)
       if(result?.error)throw Error(result.error)
       return result

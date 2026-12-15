@@ -35,3 +35,17 @@ jobs:
           package-manager-cache: false
       - run: node --experimental-strip-types scripts/session-test.mjs
       - run: node --experimental-strip-types scripts/extension-test.mjs
+      - run: npm ci --ignore-scripts
+      - run: npx --no-install eslint --config eslint.security.mjs app extension worker public
+      - run: npm run build:extension
+      - name: Package extension and calculate SHA-256
+        run: |
+          (cd extension && zip -q ../Dueboard.zip *.js *.html *.css *.svg manifest.json)
+          sha256sum Dueboard.zip > Dueboard.zip.sha256
+          cat Dueboard.zip.sha256 >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Dueboard-extension
+          path: |
+            Dueboard.zip
+            Dueboard.zip.sha256

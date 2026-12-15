@@ -4,12 +4,13 @@ export function personalOnly<T>(data:{personal:T[],done:string[]}) {
 }
 
 export const idleLimit=15*60*1000
-export function idleGuard(now:number,onExpire:()=>void) {
+export function idleGuard(now:number,onExpire:()=>void,warn:(show:boolean)=>void=()=>{}) {
   let deadline=now+idleLimit
   let ended=false
   return (time:number,activity=false)=>{
     if(ended)return
     if(time>=deadline){ended=true;onExpire();return}
     if(activity)deadline=time+idleLimit
+    warn(deadline-time<=60000)
   }
 }

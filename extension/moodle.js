@@ -170,9 +170,10 @@ async function collectCoursework(timezone) {
 function syncFailure(error) {
   if(error instanceof AccountChanged) {
     discovery=undefined;
-    return {error:error.message,sessionEnded:true};
+    return {error:error.message===signIn?signIn:"Moodle account changed. Reconnect Moodle.",sessionEnded:true};
   }
-  return {error:error.name==="TimeoutError"?"Moodle timed out. Retry refresh.":error.message};
+  if(error?.message===signIn)return {error:signIn};
+  return {error:error?.name==="TimeoutError"?"Moodle timed out. Retry refresh.":"Couldn’t read Moodle data. Retry refresh."};
 }
 
 chrome.runtime.onMessage.addListener((request, sender, reply) => {

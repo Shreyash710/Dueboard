@@ -146,3 +146,26 @@ test("Moodle response validation handles missing content length, invalid MIME an
   await assert.rejects(read(new Response(new Uint8Array(4194305),{headers:{"content-type":"application/json"}}),"json"),/too large/);
   assert.equal(await read(Response.json([1]),"json"),"[1]");
 });
+
+test("manifest grants only the approved extension access",()=>{
+  const manifest=JSON.parse(readFileSync(new URL("../extension/manifest.json",import.meta.url)));
+  assert.deepEqual(manifest.permissions,["offscreen"]);
+  assert.deepEqual(manifest.host_permissions,["https://lms.sitpune.edu.in/*"]);
+  assert.deepEqual(manifest.content_scripts,[{matches:["https://dueboard-campus-7b42.gildedseal1024.chatgpt.site/*"],js:["dueboard.js"]}]);
+  for(const field of ["optional_permissions","optional_host_permissions","externally_connectable","web_accessible_resources"])assert.equal(manifest[field],undefined);
+  assert.equal(manifest.incognito,"not_allowed");
+  assert.doesNotMatch(manifest.content_security_policy.extension_pages,/unsafe-|\*/);
+});
+test("technical error details stay inside the parser",()=>{
+  const env={chrome:{runtime:{onMessage:{addListener(){}}}}};
+  const result=runInNewContext(script("enrolments")+"\n"+script("moodle")+"\nsyncFailure(Error('private details'))",env);
+  assert.doesNotMatch(result.error,/private details/);
+});
+test("idle reminder clears on activity",async()=>{
+  const {idleGuard,idleLimit}=await import("../app/private-import.ts");
+  const warnings=[];
+  const guard=idleGuard(0,()=>assert.fail(),value=>warnings.push(value));
+  guard(idleLimit-60000);
+  guard(idleLimit-50000,true);
+  assert.deepEqual(warnings,[true,false]);
+});

@@ -1,5 +1,7 @@
 # Dueboard
 
+[Privacy notice](PRIVACY.md) · [Reporting security issues and verifying downloads](SECURITY.md)
+
 Dueboard is a student-built planner for SIT Pune Moodle. It brings assignments, submission status, deadlines and course materials into a single dashboard with semester filters, a calendar, personal tasks and dark mode.
 
 ## Try the Chrome or Edge extension
@@ -14,7 +16,7 @@ The dashboard opens in a browser tab. **Refresh now** in Course materials checks
 
 ## How sync works
 
-Version 0.5.0 uses an offscreen extension document for background refresh. No Moodle tab opens during sync. The parser closes after the last request finishes. Up to three refresh requests can run at once. A full refresh has a 15-second cooldown and individual courses have a five-second cooldown. Dueboard reads enrolments through Moodle's course overview service and checks assignment summaries by course. Slow pages are retried. If a course fails, the dashboard keeps its previous results for the same student and reports a partial refresh. Confirm urgent deadlines in Moodle if you see a warning. Unverified submission statuses stay out of Overdue.
+Version 0.6.0 uses an offscreen extension document for background refresh. No Moodle tab opens during sync. The parser closes after the last request finishes. Up to three refresh requests can run at once. A full refresh has a 15-second cooldown and individual courses have a five-second cooldown. Dueboard reads enrolments through Moodle's course overview service and checks assignment summaries by course. Slow pages are retried. If a course fails, the dashboard keeps its previous results for the same student and reports a partial refresh. Confirm urgent deadlines in Moodle if you see a warning. Unverified submission statuses stay out of Overdue.
 
 The extension imports quiz closing dates shown on course pages. It prefers timestamps and uses the Moodle time zone selected under **Connect Moodle** for text dates. The default is Asia/Kolkata. Unrecognized labels or dates can leave tasks undated or unverified. The extension opens course resources through Moodle. The hosted account connection also supports announcements, attendance and document previews.
 

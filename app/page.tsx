@@ -4,7 +4,7 @@ import {useState,useEffect,useRef} from "react"
 import {DocumentLink} from "./document-link"
 import {Library} from "./library"
 import {alertStore,notifyChanges} from "./alerts"
-import {FolderOpen,Bell,Menu,Inbox,History,CheckCircle2,ClipboardList,Paperclip,Layers,Plus,ChevronLeft,ChevronRight,ChevronDown,Check,Clock3,RefreshCw,X,GraduationCap,CalendarDays,List,Moon,Sun,ListFilter,ExternalLink} from "lucide-react"
+import {EyeOff,FolderOpen,Bell,Menu,Inbox,History,CheckCircle2,ClipboardList,Paperclip,Layers,Plus,ChevronLeft,ChevronRight,ChevronDown,Check,Clock3,RefreshCw,X,GraduationCap,CalendarDays,List,Moon,Sun,ListFilter,ExternalLink} from "lucide-react"
 import {compareCourses,type Activity,type Catalog} from "./activity"
 import type {Credentials} from "./moodle"
 import {courseName, detectSemester, terms, unassigned} from "./semester"
@@ -84,6 +84,8 @@ export default function Page(){
 }
 
 function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
+ const [shield,hide]=useState(false)
+ const [idleWarning,warn]=useState(false)
  const unitCache=useRef(new Map<string,string>())
  const storageKey="dueboard-user-"+owner
  const [data,set]=useState<Data>(empty),[now,time]=useState(0),[month,M]=useState(0),[selected,S]=useState(0),[course,C]=useState(""),[tab,T]=useState(false),[modal,P]=useState(""),[error,E]=useState(""),[busy,B]=useState(false),[focusedTask,I]=useState<Task>()
@@ -223,11 +225,12 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
  latest.current=data
  useEffect(()=>{
    if(data.feed!==extensionFeed)return
+   warn(false)
    const guard=idleGuard(Date.now(),()=>{
      erase(latest.current)
      setMaterialProgress("")
      E("Coursework cleared after 15 minutes of inactivity. Connect Moodle to refresh.")
-   })
+   },warn)
    const check=()=>guard(Date.now())
    const active=(event:Event)=>guard(Date.now(),event.isTrusted && !document.hidden)
    const events=["pointerdown","keydown","wheel","touchstart"]
@@ -417,12 +420,15 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
  const demo=data.events.some(x=>x.id.startsWith("demo"))
  const heading=(n:number)=>n===day(0)?"No deadline":n===today?"Today":n===tomorrow?"Tomorrow":fmt(n,{weekday:"long"})
  function toggle(x:Task){set({...data,done:done(x)?data.done.filter(k=>k!==x.id):[...data.done,x.id]})}
+ if(shield)return <main className="privacy-screen"><h2>Dueboard is hidden</h2><button className="primary" onClick={()=>hide(false)}>Show dashboard</button></main>
  return <>
  <header><nav><button className="menu" aria-label="Toggle sidebar" onClick={()=>window.matchMedia("(max-width: 900px)").matches?setDrawer(!drawer):setCollapsed(!collapsed)}><Menu size={21}/></button><strong><Layers size={29} color="#2864ea" strokeWidth={2.7}/>Dueboard</strong>
+ <button className="theme" title="Hide dashboard for screen sharing" aria-label="Hide dashboard" onClick={()=>{close();hide(true)}}><EyeOff size={19}/></button>
  <button className="theme" title={dark?"Light mode":"Dark mode"} aria-label="Dark mode" aria-pressed={dark} onClick={()=>setDark(!dark)}>
    {dark?<Sun size={19}/>:<Moon size={19}/>}
  </button>
  <button className="connect" onClick={()=>open("SIT Pune Moodle")}><GraduationCap color="#ef8617" size={22}/>{data.feed?"Moodle connected":"Connect Moodle"}</button></nav></header>
+ {data.feed===extensionFeed&&(idleWarning||!!data.expires&&data.expires-now<=60000)&&<div className="expiry-banner" role="status">{data.expires&&data.expires-now<=60000?"Coursework expires within a minute. Refresh to renew.":<>Coursework clears within a minute of inactivity. <button onClick={()=>warn(false)}>Stay active</button></>}</div>}
  <div className={"workspace"+(collapsed?" collapsed":"")+(drawer?" drawer":"")}>
  {drawer&&<button className="scrim" aria-label="Close navigation" onClick={()=>setDrawer(false)}/>}
  <aside className="rail">
