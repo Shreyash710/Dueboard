@@ -38,6 +38,6 @@ window.addEventListener("message", async event => {
     }
     send("dueboard:extension-result", result);
   } catch {
-    send("dueboard:extension-result", {error: "Reload Dueboard and Moodle after installing the extension."});
+    send("dueboard:extension-result", {error: "Reload Dueboard after installing the extension."});
   }
 });

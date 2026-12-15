@@ -1,24 +1,26 @@
 let activeScan;
 class AccountChanged extends Error {
-  constructor() {
-    super("Moodle account changed. Reload My courses and reconnect.");
+  constructor(message = "Moodle account changed. Reconnect Moodle.") {
+    super(message);
   }
 }
 
 async function readMoodlePage(url, deadline, attempts = 2) {
+  const target = new URL(url,moodleOrigin);
+  if (target.origin !== moodleOrigin) throw Error("Invalid Moodle URL.");
   for (let attempt = 0; attempt < attempts; attempt++) {
     const remaining = deadline - Date.now();
     if (remaining < 500) break;
     try {
-      const response = await fetch(url, {credentials: "same-origin", cache: "no-store", redirect: "error",
+      const response = await fetch(target, {credentials: "include", cache: "no-store", redirect: "manual",
         signal: AbortSignal.timeout(Math.min(remaining, attempt ? 24000 : 12000))});
+      if (response.type==="opaqueredirect" || response.status===401) throw new AccountChanged(signIn);
       if (!response.ok) {
-        if (response.status === 401) throw new AccountChanged();
         if (response.status < 500) break;
         continue;
       }
       const doc = new DOMParser().parseFromString(await response.text(), "text/html");
-      if (doc.querySelector("#page-login-index, #login")) throw new AccountChanged();
+      if (doc.querySelector("#page-login-index, #login")) throw new AccountChanged(signIn);
       return doc;
     } catch (error) {
       if (error instanceof AccountChanged) throw error;
@@ -29,42 +31,24 @@ async function readMoodlePage(url, deadline, attempts = 2) {
 
 function currentUser(doc) {
   const profile = doc.querySelector('#page-footer a[href*="/user/profile.php?id="], #user-menu a[href*="/user/profile.php?id="]');
-  return Number(profile ? new URL(profile.getAttribute("href"), location.origin).searchParams.get("id") : doc.body.className.match(/\buser-(\d+)\b/)?.[1]);
+  return Number(profile ? new URL(profile.getAttribute("href"), moodleOrigin).searchParams.get("id") : doc.body.className.match(/\buser-(\d+)\b/)?.[1]);
 }
 
 let discovery;
-function getEnrolments() {
-  return new Promise((resolve, reject) => {
-    const id = crypto.randomUUID();
-    const timer = setTimeout(() => finish(null), 15000);
-    function finish(courses) {
-      clearTimeout(timer);
-      window.removeEventListener("message", receive);
-      if (!Array.isArray(courses) || !courses.length || courses.length > 300 ||
-          courses.some(c => !Number.isSafeInteger(c?.id) || c.id < 1 || typeof c.name !== "string" || !c.name.trim())) {
-        reject(Error("Couldn’t read your Moodle enrolments. Refresh My courses and retry."));
-        return;
-      }
-      resolve(courses.map(course => ({
-        id: course.id, title: course.name.trim().slice(0,500),
-        url: location.origin + "/course/view.php?id=" + course.id
-      })));
-    }
-    function receive(event) {
-      if (event.source === window && event.origin === location.origin &&
-          event.data?.type === "dueboard:enrolments" && event.data.id === id) finish(event.data.courses);
-    }
-    window.addEventListener("message", receive);
-    window.postMessage({type:"dueboard:list-enrolments", id}, location.origin);
-  });
+async function discoverCourses() {
+  const doc = await readMoodlePage("/my/courses.php",Date.now()+25000);
+  const user = currentUser(doc);
+  if (!Number.isSafeInteger(user) || user < 1) throw Error(signIn);
+  moodleLanguage = doc.documentElement.lang || "en";
+  return {user,enrolled:await getEnrolments(doc)};
 }
 
-async function courseList() {
-  const user = currentUser(document);
-  if (!Number.isSafeInteger(user) || user < 1) throw Error("Open My courses while signed in to Moodle and reload the tab.");
-  discovery ??= getEnrolments().finally(() => {discovery = undefined;});
-  const enrolled = await discovery;
-  return {enrolled, user};
+function courseList() {
+  discovery ??= discoverCourses().then(result=>{
+    setTimeout(()=>{discovery=undefined;},5000);
+    return result;
+  },error=>{discovery=undefined;throw error;});
+  return discovery;
 }
 
 function materialLinks(detail) {
@@ -84,7 +68,7 @@ async function coursePage(course, user, deadline = Date.now()+36000) {
   const detail = await readMoodlePage(course.url, deadline);
   if (currentUser(detail) !== user) throw new AccountChanged();
   if (!/^page-course-view/.test(detail.body.id)) {
-    throw Error("Check your Moodle account and reload My courses.");
+    throw Error("Check your Moodle account and retry.");
   }
   return detail;
 }
@@ -178,7 +162,7 @@ async function collectCoursework(timezone) {
 }
 
 chrome.runtime.onMessage.addListener((request, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || sender.tab || location.pathname !== "/my/courses.php") return;
+  if (sender.id !== chrome.runtime.id || sender.tab || request?.target !== "dueboard-parser") return;
   if (request?.type === "collect-materials") {
     collectMaterials(request).then(reply, error => reply({error: error.message}));
     return true;

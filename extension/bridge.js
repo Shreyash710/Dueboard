@@ -1,5 +1,4 @@
 const dueboard = "https://dueboard-campus-7b42.gildedseal1024.chatgpt.site";
-const courses = "https://lms.sitpune.edu.in/my/courses.php";
 
 const dashboard = chrome.runtime.getURL("dashboard.html");
 let opening;
@@ -18,68 +17,18 @@ chrome.action.onClicked.addListener(tab => {
   opening ??= openDashboard(tab.windowId).finally(() => { opening = undefined; });
 });
 
-// Share a single temporary tab across simultaneous course requests.
-const windows = new Map();
-async function findMoodle(windowId) {
-  const tab = await chrome.tabs.create({windowId, url: courses, active: false});
-  return {id: tab.id, temporary: true};
-}
-
-async function getResult(tab, message) {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt) await new Promise(resolve => setTimeout(resolve, 650 * attempt));
-    try {
-      for (let tick=0; tick<40; tick++) {
-        const current = await chrome.tabs.get(tab.id);
-        if (current.status === "complete") {
-          if (!current.url || new URL(current.url).pathname !== "/my/courses.php" || new URL(current.url).origin !== "https://lms.sitpune.edu.in") {
-            if (tab.temporary) {
-              await chrome.tabs.update(tab.id, {active:true});
-              await chrome.windows.update(current.windowId, {focused:true});
-            }
-            return {error:"Sign in on SIT Moodle, then return to Dueboard and retry."};
-          }
-          break;
-        }
-        await new Promise(resolve=>setTimeout(resolve, 250));
-      }
-      const result = await chrome.tabs.sendMessage(tab.id, message, {frameId: 0});
-      if (result?.error && tab.temporary) {
-        tab.temporary = false;
-        const shown = await chrome.tabs.update(tab.id, {active:true});
-        await chrome.windows.update(shown.windowId, {focused:true});
-      }
-      if (result) return result;
-    } catch {
-      // Chrome may have temporarily suspended the receiving document.
-    }
-  }
-  return {error: "Moodle was interrupted. Return to Dueboard and retry."};
-}
-
-async function collect(windowId, message) {
-  let group = windows.get(windowId);
-  if (!group) {
-    group = {tab: findMoodle(windowId), readers: 0};
-    windows.set(windowId, group);
-  }
-  clearTimeout(group.timer);
-  group.readers++;
-  try {
-    return await getResult(await group.tab, message);
-  } finally {
-    if (--group.readers === 0) group.timer = setTimeout(async () => {
-      windows.delete(windowId);
-      try {
-        const tab = await group.tab;
-        if (!tab.temporary) return;
-        const current = await chrome.tabs.get(tab.id);
-        if (!current.active && current.url === courses && current.status === "complete") {
-          await chrome.tabs.remove(tab.id);
-        }
-      } catch { /* The user may have closed the temporary tab. */ }
-    }, 1200);
-  }
+// A single extension document parses HTML for concurrent refreshes.
+const parser = chrome.runtime.getURL("offscreen.html");
+let creating;
+async function collect(message) {
+  creating ??= (async () => {
+    const contexts = await chrome.runtime.getContexts({contextTypes:["OFFSCREEN_DOCUMENT"],documentUrls:[parser]});
+    if (!contexts.length) await chrome.offscreen.createDocument({
+      url:parser, reasons:["DOM_PARSER"], justification:"Parse SIT Moodle coursework without opening a tab."
+    });
+  })().finally(()=>{creating=undefined;});
+  await creating;
+  return chrome.runtime.sendMessage({...message,target:"dueboard-parser"});
 }
 
 chrome.runtime.onMessage.addListener((request, sender, reply) => {
@@ -91,6 +40,6 @@ chrome.runtime.onMessage.addListener((request, sender, reply) => {
            Number.isSafeInteger(request.user) && request.user > 0) {
     message = {type: "collect-materials", course: request.course, user: request.user};
   } else return;
-  collect(sender.tab.windowId, message).then(reply, () => reply({error: "Reload both tabs and retry."}));
+  collect(message).then(result => reply(result || {error:"Retry background sync."}), () => reply({error: "Background sync was interrupted. Reload Dueboard and retry."}));
   return true;
 });

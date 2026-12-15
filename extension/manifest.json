@@ -1,29 +1,33 @@
 {
   "manifest_version": 3,
   "name": "Dueboard for SIT Pune Moodle",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "incognito": "not_allowed",
   "content_security_policy": {
-    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; connect-src https://lms.sitpune.edu.in"
   },
   "minimum_chrome_version": "116",
-  "action": {"default_title": "Open Dueboard"},
-  "description": "Read courses and assignments from your signed-in Moodle tab for Dueboard.",
-  "background": {"service_worker": "bridge.js"},
+  "action": {
+    "default_title": "Open Dueboard"
+  },
+  "description": "Refresh coursework in the background using your existing SIT Pune Moodle session.",
+  "background": {
+    "service_worker": "bridge.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://lms.sitpune.edu.in/my/courses.php*"],
-      "world": "MAIN",
-      "js": ["enrolments.js"]
-    },
-    {
-      "matches": ["https://lms.sitpune.edu.in/my/courses.php*"],
-      "js": ["parse.js", "moodle.js"]
-    },
-    {
-      "matches": ["https://dueboard-campus-7b42.gildedseal1024.chatgpt.site/*"],
-      "js": ["dueboard.js"]
+      "matches": [
+        "https://dueboard-campus-7b42.gildedseal1024.chatgpt.site/*"
+      ],
+      "js": [
+        "dueboard.js"
+      ]
     }
   ],
-  "host_permissions": ["https://lms.sitpune.edu.in/*"]
+  "host_permissions": [
+    "https://lms.sitpune.edu.in/*"
+  ],
+  "permissions": [
+    "offscreen"
+  ]
 }

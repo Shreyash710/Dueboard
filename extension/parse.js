@@ -2,21 +2,21 @@ function activityLinks(root, path) {
   const links = new Map();
   for (const link of root.querySelectorAll('a[href]')) {
     let url;
-    try { url = new URL(link.getAttribute("href"), location.origin); }
+    try { url = new URL(link.getAttribute("href"), moodleOrigin); }
     catch { continue; }
     const id = Number(url.searchParams.get("id"));
-    if (url.origin !== location.origin || url.pathname !== path || !Number.isSafeInteger(id) || id < 1) continue;
+    if (url.origin !== moodleOrigin || url.pathname !== path || !Number.isSafeInteger(id) || id < 1) continue;
     const title = link.querySelector(".instancename")?.childNodes[0]?.textContent?.trim() ||
       link.querySelector(".multiline, .coursename")?.textContent?.trim() || link.textContent.trim();
     if (title && (!links.has(id) || link.querySelector(".instancename"))) {
-      links.set(id, {id, title, url: location.origin + path + "?id=" + id});
+      links.set(id, {id, title, url: moodleOrigin + path + "?id=" + id});
     }
   }
   return [...links.values()];
 }
 
 function moodleDate(text, timezone = "Asia/Kolkata") {
-  const locale = document.documentElement.lang || "en";
+  const locale = moodleLanguage;
   const digits = new Intl.NumberFormat(locale,{useGrouping:false});
   for (let n=0;n<10;n++) text=text.replaceAll(digits.format(n),String(n));
   const match = text.match(/(\d{1,2})[.\s]+([\p{L}\p{M}]+)\.?\s+(\d{4})[^\d]+(\d{1,2}):(\d{2})\s*(AM|PM)?/iu);
@@ -71,7 +71,7 @@ function assignmentIndex(doc, timezone) {
     if (!link) continue;
     const column = link.closest("td, th")?.cellIndex;
     if (column == null) continue;
-    const id = Number(new URL(link.getAttribute("href"), location.origin).searchParams.get("id"));
+    const id = Number(new URL(link.getAttribute("href"), moodleOrigin).searchParams.get("id"));
     entries.set(id, {
       due: readDate(row.cells[column+1], timezone),
       submission: submissionState(row.cells[column+2])

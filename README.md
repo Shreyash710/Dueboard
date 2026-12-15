@@ -8,19 +8,19 @@ Dueboard is a student-built planner for SIT Pune Moodle. It brings assignments, 
 2. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode** and click **Load unpacked**.
 3. Choose the [extension](extension/) folder containing `manifest.json`. The dashboard bundle is included.
 4. Click the Dueboard toolbar icon. Select **Connect Moodle** and then **Sync with browser extension**.
-5. If Moodle prompts you to sign in, do so on the college site and retry the sync. You can leave your existing course grouping, search and page size as they are.
+5. If your session has expired, click **Sign in to Moodle** and retry after signing in on the college site. You can leave your existing course grouping, search and page size as they are.
 
 The dashboard opens in a browser tab. **Refresh now** in Course materials checks the selected semester or course. A full refresh checks assignments and submissions across visible courses and can take longer.
 
 ## How sync works
 
-Version 0.3.0 reads enrolments through Moodle's course overview service and checks assignment summaries by course. Slow pages are retried. If a course fails, the dashboard keeps its previous results for the same student and reports a partial refresh. Confirm urgent deadlines in Moodle if you see a warning. Unverified submission statuses stay out of Overdue.
+Version 0.4.0 uses an offscreen extension document for background refresh. No Moodle tab opens during sync. Dueboard reads enrolments through Moodle's course overview service and checks assignment summaries by course. Slow pages are retried. If a course fails, the dashboard keeps its previous results for the same student and reports a partial refresh. Confirm urgent deadlines in Moodle if you see a warning. Unverified submission statuses stay out of Overdue.
 
 The extension imports quiz closing dates shown on course pages. It prefers timestamps and uses the Moodle time zone selected under **Connect Moodle** for text dates. The default is Asia/Kolkata. Unrecognized labels or dates can leave tasks undated or unverified. The extension opens course resources through Moodle. The hosted account connection also supports announcements, attendance and document previews.
 
 ## Data and access
 
-The extension uses an existing Moodle session and keeps imported coursework in the browser profile. It can also respond to sync clicks on the configured Dueboard site. Moodle may record activity views. Imported coursework expires eight hours after a full sync and is cleared while the app is open or on its next launch. Use **Disconnect** on shared computers. Personal tasks stay in the profile until deleted.
+The extension uses an existing Moodle session and keeps imported coursework in the browser profile. Moodle requests use browser-managed cookies and a temporary Moodle anti-CSRF field. The extension does not save the field or send it to the dashboard. It can also respond to sync clicks on the configured Dueboard site. Moodle may record activity views. Imported coursework expires eight hours after a full sync and is cleared while the app is open or on its next launch. Use **Disconnect** on shared computers. Personal tasks stay in the profile until deleted.
 
 The hosted account flow sends login details through the app server to Moodle and stores an encrypted Moodle token in D1. A private calendar link is also a credential. Keep calendar exports, session data and screenshots of real student records out of commits and issues.
 

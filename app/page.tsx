@@ -57,6 +57,10 @@ const day=(n:number)=>new Date(n).setHours(0,0,0,0)
 const fmt=(n:number,opts:Intl.DateTimeFormatOptions)=>new Date(n).toLocaleString("en-US",opts)
 const short=(n:number)=>fmt(n,{month:"short",day:"numeric"})
 const colors=["#7442c8","#167d69","#2665c8","#bb591a","#ae4075"]
+function SyncError({error}:{error:string}){
+ return <p role="alert">{error}{error.includes("Sign in on SIT Moodle")&&<> <a href="https://lms.sitpune.edu.in/login/index.php" target="_blank" rel="noreferrer">Sign in to Moodle</a></>}</p>
+}
+
 type Data={expires?:number,readNews?:Record<string,string>,activity?:Activity,activityWarning?:boolean,semesters?:Record<string,string>,feed:string,events:Task[],personal:Task[],done:string[],synced:number}
 const empty:Data={feed:"",events:[],personal:[],done:[],synced:0}
 function samples(now:number){
@@ -337,7 +341,7 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
            }catch(error){
              failed++
              issue=error instanceof Error?error.message:"Retry Moodle sync."
-             if(issue.includes("Reload extension") || issue.includes("one Moodle") || issue.includes("Reconnect"))next=selected.length
+             if(issue.includes("Sign in on SIT Moodle") || issue.includes("Reload extension") || issue.includes("one Moodle") || issue.includes("Reconnect"))next=selected.length
            }
            completed++
            if(revision===generation.current)setMaterialProgress("Checked "+completed+" of "+selected.length+" courses")
@@ -408,7 +412,7 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
  {library?<section className="mail library">
    <div className="month">{library==="Attendance"?"Attendance":"Course materials"}<button disabled={busy||!data.feed} data-dueboard-sync={data.feed===extensionFeed?(library==="Materials" && data.activity?"materials":"full"):undefined} data-courses={materialCourses.map(c=>c.id).join(",")} data-student={data.activity?.catalog.user} onClick={refreshLibrary}><RefreshCw size={16}/>{busy?"Refreshing…":"Refresh now"}</button></div>
    <label className="select"><GraduationCap size={17}/><select aria-label="Semester" value={activeSemester} onChange={e=>chooseSemester(e.target.value)}><option value="">All semesters</option>{available.map(name=><option key={name}>{name}</option>)}</select><ChevronDown size={15}/></label>
-   {error&&<p role="alert">{error}</p>}
+   {error&&<SyncError error={error}/>}
    {materialProgress&&<p role="status">{materialProgress}</p>}
    {!materialProgress&&data.activityWarning&&data.feed!==extensionFeed&&<p>Some courses could not be refreshed.</p>}
    <Library key={library+activeSemester} catalog={data.activity?.catalog} visible={visibleCourses} attendance={library==="Attendance"} course={libraryCourse} choose={name=>{chooseLibraryCourse(name);setMaterialProgress("")}}/>
@@ -416,7 +420,7 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
    <div className="month">Announcements<button aria-pressed={unreadOnly} onClick={()=>setUnreadOnly(!unreadOnly)}>{unreadOnly?"Show all":"Unread only"}</button></div>
    <label className="select"><GraduationCap size={17}/><select aria-label="Inbox semester" value={activeSemester} onChange={e=>chooseSemester(e.target.value)}><option value="">All semesters</option>{available.map(name=><option key={name}>{name}</option>)}</select><ChevronDown size={15}/></label>
    <button disabled={busy||!data.feed} data-dueboard-sync={data.feed===extensionFeed?"full":undefined} onClick={()=>sync(data.feed)}><RefreshCw size={16}/>{busy?"Refreshing…":"Refresh now"}</button>
-   {error&&<p role="alert">{error}</p>}
+   {error&&<SyncError error={error}/>}
    {data.activityWarning&&<p>Some Moodle forums could not be refreshed.</p>}
    {messages.filter(m=>visibleCourses.includes(m.course)&&(!unreadOnly||m.unread)).map(m=>
      <details className="panel" key={m.key} onToggle={e=>{if(e.currentTarget.open&&m.unread&&!unreadOnly)markRead(m.key,m.version)}}>
@@ -475,12 +479,12 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
  return n<1?<span key={i}/>:<button key={i} className={(t===today?"today ":"")+(selected===t?"chosen":"")} onClick={()=>S(selected===t?0:t)}>{n}<span>{filtered.filter(x=>day(x.due)===t&&done(x)===tab).slice(0,3).map(x=><i key={x.id} style={{background:colors[courses.indexOf(x.course)%colors.length]}}/>)}</span></button>})}</div></div>}
  <div className="panel moodle"><strong><GraduationCap color="#ef8617"/>SIT Pune Moodle</strong>
  <p>{data.synced?(data.feed?"Last synced ":"Imported ")+new Date(data.synced).toLocaleString():demo?"You’re viewing sample tasks. Connect Moodle to see your deadlines.":"Connect Moodle to see your deadlines."}</p>
- {error&&!modal&&<p role="alert">{error}</p>}
+ {error&&!modal&&<SyncError error={error}/>}
  <button disabled={busy} data-dueboard-sync={data.feed===extensionFeed?"full":undefined} onClick={()=>data.feed?sync(data.feed):open("SIT Pune Moodle")}><RefreshCw size={16}/>{busy?"Refreshing…":data.feed?"Refresh now":"Connect Moodle"}</button>
  {demo&&<button className="clear" onClick={()=>{set({...data,events:[],done:data.done.filter(k=>!k.startsWith("demo"))});reset()}}>Clear sample tasks</button>}</div></aside></div>}
  </main></div>
  <dialog ref={dialog} onCancel={()=>P("")}><div className="month">{modal}<button aria-label="Close" onClick={close}><X size={20}/></button></div>
- {modal==="SIT Pune Moodle"&&<><p>Sign in on SIT Moodle when prompted. Dueboard checks enrolled courses across all semesters.</p>
+ {modal==="SIT Pune Moodle"&&<><p>Refresh runs in the background using your existing Moodle session. If needed, <a href="https://lms.sitpune.edu.in/login/index.php" target="_blank" rel="noreferrer">sign in to SIT Moodle</a> first.</p>
  <details><summary>Moodle time zone</summary>
  <label>Time zone used for dates on Moodle<select defaultValue={localStorage.getItem("dueboard-timezone")||"Asia/Kolkata"} onChange={event=>localStorage.setItem("dueboard-timezone",event.target.value)}>
  {Array.from(new Set(["Asia/Kolkata","UTC",...Intl.supportedValuesOf("timeZone")])).map(zone=><option key={zone}>{zone}</option>)}
@@ -492,7 +496,7 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
  <label>Or import a one-time .ics snapshot<input type="file" accept=".ics" disabled={busy} onChange={async e=>{const f=e.target.files?.[0];if(f)try{const imported=parseCalendar(await f.text());await clearCookie();erase(data);install(imported,"");reset();close()}catch{E("Choose a valid Moodle .ics file.")}}}/></label>
  <small>Connecting or importing replaces the current calendar and keeps manually added tasks.</small>
  </details></>}{!!data.synced&&<button className="danger" disabled={busy} onClick={disconnect}>Disconnect and clear Moodle data</button>}
- {error&&<p role="alert">{error}</p>}</>}
+ {error&&<SyncError error={error}/>}</>}
  {modal==="Privacy and data"&&<>
  {localDashboard?<p>Personal tasks stay in this profile. Imported Moodle data expires eight hours after a full sync. Dueboard clears expired imports while open or when next opened. Disconnect clears imported data. Delete my data also clears your personal tasks and preferences here.</p>:<><p>Dueboard sends your college credentials to SIT Pune over HTTPS. Its server stores the encrypted Moodle access token for an eight-hour session. A random secure cookie connects this browser to the session.</p>
  <p>Extension imports expire eight hours after a full sync. This browser stores your tasks, course data, attendance, file labels and any calendar URL you import. Alerts can display course titles on this device. Use a separate browser profile on shared computers.</p>
@@ -510,7 +514,7 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
      for(const key of ["dueboard-theme","dueboard-current","dueboard-layout-v2","dueboard-timezone"])localStorage.removeItem(key)
      location.reload()
    }catch{E("Deletion failed. Please retry.");B(false)}
- }}>Delete my data</button>{error&&<p role="alert">{error}</p>}</>}
+ }}>Delete my data</button>{error&&<SyncError error={error}/>}</>}
  {modal==="Notifications"&&<>
  <p>Get browser alerts for new announcements and course changes. Checks run every 15 minutes while open. Supported browsers can schedule additional checks while closed using your saved Moodle session.</p>
  {alerts?<><strong>{alerts}</strong><button className="danger" onClick={async()=>{
@@ -520,7 +524,7 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
    const registration=await navigator.serviceWorker.getRegistration()
    if(registration?.active?.scriptURL.endsWith("/dueboard-worker.js")) await registration.unregister()
  }}>Turn off alerts</button></>:<button className="primary" onClick={enableAlerts}>Enable notifications</button>}
- {error&&<p role="alert">{error}</p>}</>}
+ {error&&<SyncError error={error}/>}</>}
  {modal==="Course updates"&&<>
  <p>{data.activity?"Changes since your first course sync, newest first.":"Sign in to Moodle and sync to start tracking course changes."}</p>
  {data.activityWarning&&<p role="status">Some course details could not be checked during the last sync.</p>}
