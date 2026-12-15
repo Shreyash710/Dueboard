@@ -124,7 +124,7 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
  const id=++generation.current
  B(true);E("")
  try{
- const result=feed===extensionFeed?await syncExtension():await fetchTasks(feed,credentials)
+ const result=feed===extensionFeed?await syncExtension(data.feed===extensionFeed?data.events:[],data.activity?.catalog.user):await fetchTasks(feed,credentials)
  const {events,catalog}=result
  const expires="expires" in result?result.expires:undefined
  if(id!==generation.current)return
@@ -462,7 +462,7 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
  <div className="rows">{tasks.map(x=>{
  const color=colors[courses.indexOf(x.course)%colors.length]
  const submitted = x.submission==="submitted"
- const unverified = x.id.startsWith("assignment:") && !submitted && x.submission!=="open"
+ const unverified = (x.id.startsWith("assignment:") || x.id.startsWith("quiz:extension-")) && !submitted && x.submission!=="open"
  const overdue = !tab && !unverified && x.due>0 && x.due<now
  return <div className="row" key={x.id}><button disabled={submitted} className={"check "+(tab?"checked":"")} aria-label={(submitted?"Submitted in Moodle: ":tab?"Reopen ":"Complete ")+x.title} onClick={()=>toggle(x)}>{tab&&<Check size={16}/>}</button>
  <button className="task" onClick={()=>{I(x);open("Task details")}}><span style={{textDecoration:tab?"line-through":""}}>{x.title}</span><em title={courseName(x.course)} style={{color:dark?"color-mix(in srgb, "+color+" 40%, white)":color,background:color+(dark?"38":"10")}}>{courseName(x.course)}</em></button>
@@ -480,7 +480,12 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
  {demo&&<button className="clear" onClick={()=>{set({...data,events:[],done:data.done.filter(k=>!k.startsWith("demo"))});reset()}}>Clear sample tasks</button>}</div></aside></div>}
  </main></div>
  <dialog ref={dialog} onCancel={()=>P("")}><div className="month">{modal}<button aria-label="Close" onClick={close}><X size={20}/></button></div>
- {modal==="SIT Pune Moodle"&&<><p>Dueboard opens Moodle during sync. If prompted, sign in on SIT Moodle and select All for both course grouping and page size.</p><button className="primary" disabled={busy} data-dueboard-sync="full" onClick={()=>sync(extensionFeed,true)}>{busy?"Syncing…":"Sync with browser extension"}</button>{!localDashboard&&<><details><summary>Use your Moodle password</summary><form onSubmit={event=>{event.preventDefault();const fields=new FormData(event.currentTarget);sync("moodle-account",true,{username:String(fields.get("username")).trim(),password:String(fields.get("password"))})}}><label>College username<input name="username" autoComplete="username" required/></label><label>Moodle password<input name="password" type="password" autoComplete="current-password" required/></label><small>Dueboard sends your sign-in to SIT Pune through its server. Your session lasts up to eight hours.</small><button className="primary" disabled={busy}>{busy?"Syncing…":"Sign in and sync"}</button></form></details><details><summary>Use a calendar instead</summary><p>Open your <a href={calendar} target="_blank" rel="noreferrer">SIT Pune calendar</a> and sign in. Choose <b>Export calendar</b>, all events and the widest available date range. Select <b>Get calendar URL</b> and paste the private link below.</p>
+ {modal==="SIT Pune Moodle"&&<><p>Sign in on SIT Moodle when prompted. Dueboard checks enrolled courses across all semesters.</p>
+ <details><summary>Moodle time zone</summary>
+ <label>Time zone used for dates on Moodle<select defaultValue={localStorage.getItem("dueboard-timezone")||"Asia/Kolkata"} onChange={event=>localStorage.setItem("dueboard-timezone",event.target.value)}>
+ {Array.from(new Set(["Asia/Kolkata","UTC",...Intl.supportedValuesOf("timeZone")])).map(zone=><option key={zone}>{zone}</option>)}
+ </select></label></details>
+ <button className="primary" disabled={busy} data-dueboard-sync="full" onClick={()=>sync(extensionFeed,true)}>{busy?"Syncing…":"Sync with browser extension"}</button>{!localDashboard&&<><details><summary>Use your Moodle password</summary><form onSubmit={event=>{event.preventDefault();const fields=new FormData(event.currentTarget);sync("moodle-account",true,{username:String(fields.get("username")).trim(),password:String(fields.get("password"))})}}><label>College username<input name="username" autoComplete="username" required/></label><label>Moodle password<input name="password" type="password" autoComplete="current-password" required/></label><small>Dueboard sends your sign-in to SIT Pune through its server. Your session lasts up to eight hours.</small><button className="primary" disabled={busy}>{busy?"Syncing…":"Sign in and sync"}</button></form></details><details><summary>Use a calendar instead</summary><p>Open your <a href={calendar} target="_blank" rel="noreferrer">SIT Pune calendar</a> and sign in. Choose <b>Export calendar</b>, all events and the widest available date range. Select <b>Get calendar URL</b> and paste the private link below.</p>
  <form onSubmit={e=>{e.preventDefault();sync(String(new FormData(e.currentTarget).get("url")).trim(),true)}}><input name="url" aria-label="Private Moodle calendar URL" type="password" autoComplete="off" required placeholder="Private calendar URL"/>
  <small>The link stays in this browser and passes through this app’s server to fetch events every 15 minutes while open. Only calendar events are imported. Checkmarks are personal.</small>
  <button disabled={busy} className="primary">{busy?"Connecting…":"Sync calendar"}</button></form>
@@ -502,7 +507,7 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
      }
      erase(empty)
      await alertStore(null)
-     for(const key of ["dueboard-theme","dueboard-current","dueboard-layout-v2"])localStorage.removeItem(key)
+     for(const key of ["dueboard-theme","dueboard-current","dueboard-layout-v2","dueboard-timezone"])localStorage.removeItem(key)
      location.reload()
    }catch{E("Deletion failed. Please retry.");B(false)}
  }}>Delete my data</button>{error&&<p role="alert">{error}</p>}</>}

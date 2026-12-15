@@ -21,8 +21,6 @@ chrome.action.onClicked.addListener(tab => {
 // Share a single temporary tab across simultaneous course requests.
 const windows = new Map();
 async function findMoodle(windowId) {
-  const tabs = await chrome.tabs.query({url: [courses, courses+"?*"], windowId});
-  if (tabs.length) return {id: tabs[0].id, temporary: false};
   const tab = await chrome.tabs.create({windowId, url: courses, active: false});
   return {id: tab.id, temporary: true};
 }
@@ -88,7 +86,7 @@ chrome.runtime.onMessage.addListener((request, sender, reply) => {
   if (sender.id !== chrome.runtime.id || !sender.tab || sender.tab.incognito || sender.frameId !== 0) return;
   if (sender.url !== dashboard && (sender.origin !== dueboard || new URL(sender.url).pathname !== "/")) return;
   let message;
-  if (request?.type === "dueboard-sync") message = {type: "collect-coursework"};
+  if (request?.type === "dueboard-sync") message = {type: "collect-coursework", timezone:request.timezone};
   else if (request?.type === "dueboard-materials" && Number.isSafeInteger(request.course) && request.course > 0 &&
            Number.isSafeInteger(request.user) && request.user > 0) {
     message = {type: "collect-materials", course: request.course, user: request.user};

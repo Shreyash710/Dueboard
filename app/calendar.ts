@@ -1,5 +1,5 @@
 export type Resource = {name:string,url:string}
-export type Task={instructions?:string,files?:Resource[],id:string,title:string,course:string,due:number,url?:string,allDay?:boolean,submission?:"submitted"|"open"|"unknown"}
+export type Task={courseId?:number,instructions?:string,files?:Resource[],id:string,title:string,course:string,due:number,url?:string,allDay?:boolean,submission?:"submitted"|"open"|"unknown"}
 export function parseCalendar(raw:string):Task[]{
  if(!raw.includes("BEGIN:VCALENDAR")||!raw.includes("END:VCALENDAR"))throw Error("Invalid calendar")
  const items=new Map<string,Task>()

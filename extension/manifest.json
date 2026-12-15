@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Dueboard for SIT Pune Moodle",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "incognito": "not_allowed",
   "content_security_policy": {
     "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
@@ -11,6 +11,11 @@
   "description": "Read courses and assignments from your signed-in Moodle tab for Dueboard.",
   "background": {"service_worker": "bridge.js"},
   "content_scripts": [
+    {
+      "matches": ["https://lms.sitpune.edu.in/my/courses.php*"],
+      "world": "MAIN",
+      "js": ["enrolments.js"]
+    },
     {
       "matches": ["https://lms.sitpune.edu.in/my/courses.php*"],
       "js": ["parse.js", "moodle.js"]

@@ -8,15 +8,15 @@ Dueboard is a student-built planner for SIT Pune Moodle. It brings assignments, 
 2. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode** and click **Load unpacked**.
 3. Choose the [extension](extension/) folder containing `manifest.json`. The dashboard bundle is included.
 4. Click the Dueboard toolbar icon. Select **Connect Moodle** and then **Sync with browser extension**.
-5. If prompted, sign in directly on SIT Pune Moodle. In **My courses**, set both the course grouping and the page size to **All**. Return to Dueboard and retry.
+5. If Moodle prompts you to sign in, do so on the college site and retry the sync. You can leave your existing course grouping, search and page size as they are.
 
 The dashboard opens in a browser tab. **Refresh now** in Course materials checks the selected semester or course. A full refresh checks assignments and submissions across visible courses and can take longer.
 
-## Current limitations
+## How sync works
 
-Version 0.2.2 is a prototype. A live full sync has timed out on SIT Moodle. Check the last successful sync time and confirm urgent deadlines in Moodle. Dueboard treats unverified submissions as unknown. The extension expects English Moodle labels and interprets deadlines in India time.
+Version 0.3.0 reads enrolments through Moodle's course overview service and checks assignment summaries by course. Slow pages are retried. If a course fails, the dashboard keeps its previous results for the same student and reports a partial refresh. Confirm urgent deadlines in Moodle if you see a warning. Unverified submission statuses stay out of Overdue.
 
-The extension opens course resources through Moodle. The hosted web app also supports quizzes, announcements, attendance and document previews through its account connection.
+The extension imports quiz closing dates shown on course pages. It prefers timestamps and uses the Moodle time zone selected under **Connect Moodle** for text dates. The default is Asia/Kolkata. Unrecognized labels or dates can leave tasks undated or unverified. The extension opens course resources through Moodle. The hosted account connection also supports announcements, attendance and document previews.
 
 ## Data and access
 
@@ -38,3 +38,5 @@ Reload the extension in the browser after rebuilding. The React UI lives in [app
 The hosted build uses Vinext, Cloudflare Workers and D1. It requires a trusted authentication gateway that supplies verified user headers and a database with the [migrations](drizzle/) applied. The repository omits the live deployment identity. Run `npm run build` to build the web app.
 
 Use `npm audit` to check dependencies and `node --experimental-strip-types scripts/session-test.mjs` to run the session checks.
+
+Run `node --experimental-strip-types scripts/extension-test.mjs` to check course discovery, partial sync and deadline parsing.

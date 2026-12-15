@@ -30,8 +30,13 @@ window.addEventListener("message", async event => {
   try {
     const message = materials
       ? {type: "dueboard-materials", course: request.course, user: request.user}
-      : {type: "dueboard-sync"};
-    send("dueboard:extension-result", await chrome.runtime.sendMessage(message));
+      : {type: "dueboard-sync", timezone:request.timezone};
+    const result = await chrome.runtime.sendMessage(message);
+    // Older hosted dashboards only accept assignment identifiers.
+    if (!request.includeQuizzes && result?.events) {
+      result.events = result.events.filter(event => event.id.startsWith("assignment:"));
+    }
+    send("dueboard:extension-result", result);
   } catch {
     send("dueboard:extension-result", {error: "Reload Dueboard and Moodle after installing the extension."});
   }
