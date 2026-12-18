@@ -38,6 +38,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npx --no-install eslint --config eslint.security.mjs app extension worker public
       - run: npm run build:extension
+      - run: npm run build
       - name: Package extension and calculate SHA-256
         run: |
           (cd extension && zip -q ../Dueboard.zip *.js *.html *.css *.svg manifest.json)
