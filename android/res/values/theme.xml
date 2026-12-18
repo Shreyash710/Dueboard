@@ -1,0 +1,6 @@
+<resources>
+    <color name="icon_background">#245DEB</color>
+    <style name="Dueboard" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#245EE5</item>
+    </style>
+</resources>

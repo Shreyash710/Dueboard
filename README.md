@@ -4,6 +4,14 @@
 
 Dueboard is a student-built planner for SIT Pune Moodle. It brings assignments, submission status, deadlines and course materials into a single dashboard with semester filters, a calendar, personal tasks and dark mode.
 
+## Android preview · 0.4.2
+
+The [Android app](android/) includes a PDF reader, an **Open with** menu and optional encrypted offline storage. Enable **App lock** before saving files. Disconnecting or turning off the lock deletes offline copies. External viewers may keep their own copies.
+
+On Galaxy phones, enable **Settings → Wallpaper and style → Color palette → Apply palette to app icons** to theme the Dueboard icon. The app also uses Android system accent colors on Android 12 and newer.
+
+The [Windows build script](android/build.ps1) produces a test-signed APK and expects a local Android SDK layout in `../android-tools`. Version 0.4.2 passed build and signature checks. Samsung One UI testing is pending.
+
 ## Try the Chrome or Edge extension
 
 1. Download this repository as a ZIP and extract it, or clone it.
