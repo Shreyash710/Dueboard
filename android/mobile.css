@@ -1,0 +1,24 @@
+nav .connect { white-space:nowrap; min-height:42px; padding:8px; }
+nav .theme, nav .menu { min-width:40px; min-height:42px; justify-content:center; }
+nav .connect svg { display:none; }
+.login-link, dialog button[data-dueboard-sync] {
+  display:flex;
+  width:100%;
+  min-height:48px;
+  justify-content:center;
+  align-items:center;
+  font-weight:600;
+  border-radius:12px;
+}
+.login-link { border:1px solid currentColor; text-decoration:none; margin:16px 0; }
+dialog summary { padding:8px 0; }
+@media(max-width:380px) {
+  nav strong { font-size:18px; }
+  nav { width:95%; gap:3px; }
+  .bar { gap:10px; }
+  .bar .primary { padding:10px 7px; }
+}
+@media(max-width:800px) {
+  body[data-section="calendar"] .layout > aside { display:contents; }
+  body[data-section="calendar"] .layout > aside > .panel:first-child { order:-1; margin-bottom:0; }
+}
