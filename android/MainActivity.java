@@ -100,6 +100,7 @@ public class MainActivity extends Activity {
         setContentView(root);
         dashboard=new WebView(this);
         dashboard.getSettings().setAllowContentAccess(false);
+        dashboard.getSettings().setBlockNetworkLoads(true);
         configureBrowser(dashboard);
         // Only the packaged React UI needs scripts. handle() serves a fixed asset list and CSP.
         dashboard.getSettings().setJavaScriptEnabled(true);
