@@ -20,7 +20,7 @@ $key="$tools/dueboard-test.jks"
 if(!(Test-Path $key)){
   & "$bin/keytool.exe" -genkeypair -alias dueboard -keystore $key -storepass android -keypass android -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=Dueboard Test"
 }
-$apk="$out/Dueboard-0.4.2.apk"
+$apk="$out/Dueboard-0.4.3.apk"
 & "$bin/java.exe" -jar "$android/lib/apksigner.jar" sign --ks $key --ks-pass pass:android --out $apk "$out/aligned.apk"
 & "$bin/java.exe" -jar "$android/lib/apksigner.jar" verify --verbose $apk
 & "$android/aapt.exe" dump badging $apk | Select-Object -First 10

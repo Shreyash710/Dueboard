@@ -98,7 +98,12 @@ public class MainActivity extends Activity {
             return i.consumeSystemWindowInsets();
         });
         setContentView(root);
-        dashboard=browser();
+        dashboard=new WebView(this);
+        dashboard.getSettings().setAllowContentAccess(false);
+        configureBrowser(dashboard);
+        // Only the packaged React UI needs scripts. handle() serves a fixed asset list and CSP.
+        dashboard.getSettings().setJavaScriptEnabled(true);
+        dashboard.getSettings().setDomStorageEnabled(true);
         dashboard.setWebViewClient(new WebViewClient(){
             @Override public void onPageCommitVisible(WebView view,String url){
                 if(url.equals(LOCAL+"/index.html"))view.setVisibility(View.VISIBLE);
@@ -128,17 +133,12 @@ public class MainActivity extends Activity {
         clearSession(()->dashboard.loadUrl(LOCAL+"/index.html"));
     }
 
-    WebView browser(){
-        WebView view=new WebView(this);
+    void configureBrowser(WebView view){
         WebSettings settings=view.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         cookies.setAcceptThirdPartyCookies(view,false);
         view.setWebChromeClient(new WebChromeClient());
-        return view;
     }
 
     boolean isMoodle(Uri uri){
@@ -158,14 +158,17 @@ public class MainActivity extends Activity {
         back.setText("←  Return to Dueboard");
         back.setOnClickListener(v->closePortal());
         sheet.addView(back);
-        portal=browser();
+        portal=new WebView(this);
+        portal.getSettings().setAllowContentAccess(false);
+        configureBrowser(portal);
+        portal.getSettings().setJavaScriptEnabled(false);
         portal.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE);
         sessionActive=true;
         checkSession();
         portal.setDownloadListener((url,agent,disposition,mime,size)->docs.fetch(url,URLUtil.guessFileName(url,disposition,mime)));
         portal.setWebViewClient(new WebViewClient(){
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest r){
-                if(r.isForMainFrame() && !isMoodle(r.getUrl()))return empty(403);
+                if(!isMoodle(r.getUrl()))return empty(403);
                 return null;
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest r){

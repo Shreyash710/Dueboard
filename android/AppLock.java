@@ -7,6 +7,13 @@ import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.os.Build;
 import android.os.CancellationSignal;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+import java.security.KeyStore;
+import java.security.MessageDigest;
+import javax.crypto.KeyGenerator;
+import javax.crypto.Mac;
 import android.view.*;
 import android.widget.*;
 
@@ -104,6 +111,47 @@ final class AppLock {
 
     enum Action { OPEN, ENABLE, DISABLE }
 
+    private static final String KEY = "dueboard.app.lock.v1";
+
+    // Android 11+ authorizes one operation per prompt. Fingerprints and screen
+    // credentials share the same key, but only the fingerprint API handles biometrics.
+    private Mac prepareProof() throws Exception {
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        if (!store.containsAlias(KEY)) {
+            KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, "AndroidKeyStore");
+            generator.init(new KeyGenParameterSpec.Builder(KEY, KeyProperties.PURPOSE_SIGN)
+                .setDigests(KeyProperties.DIGEST_SHA256)
+                .setUserAuthenticationRequired(true)
+                .setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG | KeyProperties.AUTH_DEVICE_CREDENTIAL)
+                .build());
+            generator.generateKey();
+            prefs.edit().remove("lockProof").apply();
+        }
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(store.getKey(KEY, null));
+        return mac;
+    }
+
+    private boolean verified(Mac expected, Mac authorized) {
+        if (authorized != expected) return false;
+        try {
+            byte[] proof = authorized.doFinal(KEY.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            String prior = prefs.getString("lockProof", null);
+            if (prior != null) return MessageDigest.isEqual(proof, Base64.decode(prior, Base64.NO_WRAP));
+            // First verified use, including upgrades from the callback-only lock.
+            return prefs.edit().putString("lockProof", Base64.encodeToString(proof, Base64.NO_WRAP)).commit();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private void verificationFailed(){
+        prompt=null;
+        if(locked)status.setText("Could not verify screen lock. Tap Unlock to retry.");
+        else app.notifyUser("Could not verify screen lock. Try again.");
+    }
+
     private void authenticate(Action action){
         if(prompt!=null || Build.VERSION.SDK_INT<30 || app.isDestroyed())return;
         // BiometricPrompt cannot restrict biometric authentication to fingerprints.
@@ -112,13 +160,16 @@ final class AppLock {
             credential(action);
             return;
         }
+        final Mac proof;
+        try { proof=prepareProof(); }
+        catch(Exception e){credential(action);return;}
         CancellationSignal signal=new CancellationSignal();
         prompt=signal;
         settings=new AlertDialog.Builder(app).setTitle("Verify fingerprint")
             .setMessage("Touch the fingerprint sensor to continue.")
             .setPositiveButton("Use screen lock",(d,i)->{prompt=null;signal.cancel();credential(action);})
             .setNegativeButton("Cancel",(d,i)->destroy()).setOnCancelListener(d->destroy()).show();
-        fp.authenticate(null,signal,0,new android.hardware.fingerprint.FingerprintManager.AuthenticationCallback(){
+        fp.authenticate(new android.hardware.fingerprint.FingerprintManager.CryptoObject(proof),signal,0,new android.hardware.fingerprint.FingerprintManager.AuthenticationCallback(){
             @Override public void onAuthenticationFailed(){
                 if(prompt==signal)settings.setMessage("Fingerprint not recognised. Try again.");
             }
@@ -126,7 +177,14 @@ final class AppLock {
                 if(prompt==signal){prompt=null;settings.dismiss();credential(action);}
             }
             @Override public void onAuthenticationSucceeded(android.hardware.fingerprint.FingerprintManager.AuthenticationResult result){
-                if(prompt==signal){settings.dismiss();success(signal,action);}
+                if(prompt!=signal)return;
+                settings.dismiss();
+                if(result.getCryptoObject()!=null && verified(proof,result.getCryptoObject().getMac())){
+                    success(signal,action);
+                }else{
+                    prompt=null;
+                    credential(action);
+                }
             }
         },null);
     }
@@ -141,11 +199,14 @@ final class AppLock {
             else app.notifyUser(message);
             return;
         }
+        final Mac proof;
+        try { proof=prepareProof(); }
+        catch(Exception e){verificationFailed();return;}
         CancellationSignal current=new CancellationSignal();
         prompt=current;
         String title=action==Action.OPEN?"Unlock Dueboard":action==Action.ENABLE?"Enable app lock":"Turn off app lock";
         new BiometricPrompt.Builder(app).setTitle(title).setAllowedAuthenticators(methods)
-            .build().authenticate(current,app.getMainExecutor(),new BiometricPrompt.AuthenticationCallback(){
+            .build().authenticate(new BiometricPrompt.CryptoObject(proof),current,app.getMainExecutor(),new BiometricPrompt.AuthenticationCallback(){
                 @Override public void onAuthenticationError(int code,CharSequence reason){
                     if(prompt!=current)return;
                     prompt=null;
@@ -154,7 +215,10 @@ final class AppLock {
                 }
 
                 @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result){
-                    success(current,action);
+                    if(prompt!=current)return;
+                    if(result.getCryptoObject()!=null && verified(proof,result.getCryptoObject().getMac())){
+                        success(current,action);
+                    }else verificationFailed();
                 }
             });
     }

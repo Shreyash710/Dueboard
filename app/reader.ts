@@ -30,12 +30,31 @@ function legacyWord(data:Uint8Array){
   return result.replace(/\r/g,"\n")
 }
 
+function wordText(file: Uint8Array) {
+  const xml = strFromU8(file)
+  if (xml.includes("<!DOCTYPE")) throw Error("Unsupported document")
+  const doc = new DOMParser().parseFromString(xml, "application/xml")
+  if (doc.querySelector("parsererror")) throw Error("Invalid Word document")
+  const namespace = doc.documentElement.namespaceURI
+  if (namespace !== "http://schemas.openxmlformats.org/wordprocessingml/2006/main" &&
+      namespace !== "http://purl.oclc.org/ooxml/wordprocessingml/main") throw Error("Unsupported document")
+  const parts: string[] = []
+  for (const element of doc.getElementsByTagNameNS(namespace, "*")) {
+    switch (element.localName) {
+      case "p": case "br": case "cr": parts.push("\n"); break
+      case "tab": parts.push("\t"); break
+      case "t": parts.push(element.textContent ?? ""); break
+    }
+  }
+  return parts.join("").trim()
+}
+
 export async function extract(data:Uint8Array){
   if(data[0]===0xd0 && data[1]===0xcf) return legacyWord(data)
   if(data[0]===80 && data[1]===75){
     const files=unzipSync(data,{filter:file=>/^word\/(document|header\d+)\.xml$/.test(file.name)&&file.originalSize<16000000})
     if(!files["word/document.xml"]) throw Error("Unsupported document")
-    return Object.values(files).map(file=>strFromU8(file).replace(/<\/w:p>/g,"\n").replace(/<[^>]+>/g,"").replace(/&amp;/g,"&")).join("\n")
+    return Object.values(files).map(wordText).join("\n")
   }
   if(!new TextDecoder().decode(data.slice(0,1024)).includes("%PDF-")) throw Error("File unavailable")
   const pdf=await import("pdfjs-dist")
