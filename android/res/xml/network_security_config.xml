@@ -1,0 +1,13 @@
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system"/>
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">lms.sitpune.edu.in</domain>
+        <trust-anchors>
+            <certificates src="system" overridePins="false"/>
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

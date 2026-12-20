@@ -1,3 +1,4 @@
+import {parseFragment, type DefaultTreeAdapterMap} from "parse5"
 import type {Catalog,Entry} from "./activity"
 import type {Task} from "./calendar"
 const campus = "https://lms.sitpune.edu.in"
@@ -18,10 +19,21 @@ function resources(files:FileInfo[] = []) {
 }
 
 function plainText(html="") {
-  return html.replace(/<(br\b[^>]*|\/p|\/li|\/div|\/tr)>/gi,"\n")
-    .replace(/<[^>]*>/g,"").replace(/&nbsp;/gi," ").replace(/&quot;/gi,'"')
-    .replace(/&#39;|&apos;/gi,"'").replace(/&lt;/gi,"<").replace(/&gt;/gi,">")
-    .replace(/&amp;/gi,"&").replace(/\n{3,}/g,"\n\n").trim()
+  const pending: (DefaultTreeAdapterMap["childNode"] | string)[] = parseFragment(html).childNodes.reverse()
+  const parts: string[] = []
+  while (pending.length) {
+    const node = pending.pop()!
+    if (typeof node === "string") {
+      parts.push(node)
+    } else if ("value" in node) {
+      parts.push(node.value)
+    } else if ("tagName" in node) {
+      if (["script","style","template","iframe","noscript"].includes(node.tagName)) continue
+      if (["br","p","li","div","tr"].includes(node.tagName)) pending.push("\n")
+      for (let i = node.childNodes.length - 1; i >= 0; i--) pending.push(node.childNodes[i])
+    }
+  }
+  return parts.join("").replace(/\u00a0/g," ").replace(/\n{3,}/g,"\n\n").trim()
 }
 
 type Course = {
