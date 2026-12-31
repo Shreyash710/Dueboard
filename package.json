@@ -57,7 +57,7 @@
     "eslint": "9.39.4",
     "eslint-config-next": "16.5.1",
     "json-rpc-2.0": "1.7.1",
-    "parse5": "7.3.0",
+    "parse5": "8.1.1",
     "raw-body": "3.0.2",
     "react-server-dom-webpack": "19.3.1",
     "tailwindcss": "4.2.1",
@@ -74,6 +74,7 @@
     },
     "satori": {
       "fflate": "0.7.5"
-    }
+    },
+    "ws": "8.23.4"
   }
 }
