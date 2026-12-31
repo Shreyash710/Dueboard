@@ -194,7 +194,7 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
  void alertStore().then(value=>{if(value && "session" in value) return alertStore(null)}).catch(()=>{})
  const logout=(event:StorageEvent)=>{if(event.key==="dueboard-logout") location.reload()}
  window.addEventListener("storage",logout)
- if(location.search.includes("updates=1")) open("Course updates")
+ if(!localDashboard && location.search.includes("updates=1")) open("Course updates")
  if(!legacy && !expiredImport && initial.feed==="moodle-account" && stored && localStorage.getItem("dueboard-alerts")){
    void alertStore().then(saved=>{
      if(saved?.owner===owner) set(d=>d.activity?.catalog.user===saved.activity.catalog.user && d.synced<saved.synced ? {...d,activity:saved.activity}:d)
@@ -439,7 +439,7 @@ function Planner({owner,authenticated}:{owner:string,authenticated:boolean}){
    {!localDashboard&&<><button aria-pressed={library==="Attendance"} onClick={()=>navigate("Attendance")}><CheckCircle2/>Attendance</button>
    <button onClick={()=>{setDrawer(false);open("Notifications")}}><Bell/>Notifications</button>
    <button aria-pressed={inbox} onClick={()=>navigate("news")}><Inbox/>Announcements {unread>0&&<b>{unread}</b>}</button></>}
-   <button onClick={()=>{setDrawer(false);open("Course updates")}}><History/>Course updates {data.activity?.unread||""}</button>
+   {!localDashboard && data.feed==="moodle-account" && <button onClick={()=>{setDrawer(false);open("Course updates")}}><History/>Course updates {data.activity?.unread||""}</button>}
    <button onClick={()=>{setDrawer(false);open("Privacy and data")}}>Privacy and data</button>
    <h4>Semesters</h4>
    <button aria-pressed={!activeSemester} onClick={()=>chooseSemester("")}>All semesters</button>

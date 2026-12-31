@@ -4,19 +4,21 @@
 
 Dueboard is a student-built planner for SIT Pune Moodle. It brings assignments, submission status, deadlines and course materials into a single dashboard with semester filters, a calendar, personal tasks and dark mode.
 
-## Android preview · 0.4.2
+[Download Android 0.4.4 (APK)](https://github.com/Shreyash710/Dueboard/releases/download/android-v0.4.4/Dueboard-0.4.4.apk) · [Download Chrome or Edge 0.6.2 (ZIP)](https://github.com/Shreyash710/Dueboard/releases/download/android-v0.4.4/Dueboard-extension-0.6.2.zip)
+
+## Android preview · 0.4.4
 
 The [Android app](android/) includes a PDF reader, an **Open with** menu and optional encrypted offline storage. Enable **App lock** before saving files. Disconnecting or turning off the lock deletes offline copies. External viewers may keep their own copies.
 
 On Galaxy phones, enable **Settings → Wallpaper and style → Color palette → Apply palette to app icons** to theme the Dueboard icon. The app also uses Android system accent colors on Android 12 and newer.
 
-The [Windows build script](android/build.ps1) produces a test-signed APK and expects a local Android SDK layout in `../android-tools`. Version 0.4.2 passed build and signature checks. Samsung One UI testing is pending.
+The [Windows build script](android/build.ps1) produces a test-signed APK and expects a local Android SDK layout in `../android-tools`. Version 0.4.4 passed build and signature checks. Samsung One UI testing is pending.
 
 ## Try the Chrome or Edge extension
 
-1. Download this repository as a ZIP and extract it, or clone it.
+1. Download the extension ZIP above and extract it.
 2. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode** and click **Load unpacked**.
-3. Choose the [extension](extension/) folder containing `manifest.json`. The dashboard bundle is included.
+3. Choose the extracted folder containing `manifest.json`. The dashboard bundle is included.
 4. Click the Dueboard toolbar icon. Select **Connect Moodle** and then **Sync with browser extension**.
 5. If your session has expired, click **Sign in to Moodle** and retry after signing in on the college site. You can leave your existing course grouping, search and page size as they are.
 
@@ -24,7 +26,7 @@ The dashboard opens in a browser tab. **Refresh now** in Course materials checks
 
 ## How sync works
 
-Version 0.6.1 uses an offscreen extension document for background refresh. No Moodle tab opens during sync. The parser closes after the last request finishes. Up to three refresh requests can run at once. A full refresh has a 15-second cooldown and individual courses have a five-second cooldown. Dueboard reads enrolments through Moodle's course overview service and checks assignment summaries by course. Slow pages are retried. If a course fails, the dashboard keeps its previous results for the same student and reports a partial refresh. Confirm urgent deadlines in Moodle if you see a warning. Unverified submission statuses stay out of Overdue.
+Version 0.6.2 uses an offscreen extension document for background refresh. No Moodle tab opens during sync. The parser closes after the last request finishes. Up to three refresh requests can run at once. A full refresh has a 15-second cooldown and individual courses have a five-second cooldown. Dueboard reads enrolments through Moodle's course overview service and checks assignment summaries by course. Slow pages are retried. If a course fails, the dashboard keeps its previous results for the same student and reports a partial refresh. Confirm urgent deadlines in Moodle if you see a warning. Unverified submission statuses stay out of Overdue.
 
 The extension imports quiz closing dates shown on course pages. It prefers timestamps and uses the Moodle time zone selected under **Connect Moodle** for text dates. The default is Asia/Kolkata. Unrecognized labels or dates can leave tasks undated or unverified. The extension opens course resources through Moodle. The hosted account connection also supports announcements, attendance and document previews.
 
